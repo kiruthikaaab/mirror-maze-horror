@@ -179,6 +179,12 @@
         [10, 5],
         [1, 13],
       ],
+      mirrors: [
+        [4, 1],
+        [10, 3],
+        [15, 7],
+        [6, 11],
+      ],
       patrol: [
         [10, 1],
         [19, 1],
@@ -218,6 +224,13 @@
         [1, 13],
         [10, 11],
         [18, 11],
+      ],
+      mirrors: [
+        [3, 1],
+        [7, 5],
+        [13, 5],
+        [17, 7],
+        [7, 11],
       ],
       patrol: [
         [10, 1],
@@ -259,6 +272,12 @@
         [1, 13],
         [10, 13],
         [18, 9],
+      ],
+      mirrors: [
+        [5, 5],
+        [15, 5],
+        [5, 11],
+        [15, 11],
       ],
       patrol: [
         [1, 1],
@@ -406,6 +425,11 @@
 
   let shards = [];
   let shardsCollected = 0;
+  let interactiveMirrors = [];
+  let nearbyMirror = null;
+  let revealEnemyTimer = 0;
+  let statusMessage = "";
+  let statusMessageTimer = 0;
   let exitOpen = false;
   let exitPos = { x: 20 * TILE + TILE / 2, y: 13 * TILE + TILE / 2 };
 
@@ -503,6 +527,10 @@
     if (state === "playing" && k === "f") {
       player.flashlightOn = !player.flashlightOn;
       audio.playClick();
+    }
+
+    if (state === "playing" && k === "e" && nearbyMirror && !nearbyMirror.used) {
+      activateMirror(nearbyMirror);
     }
   });
 
@@ -606,6 +634,18 @@
       collected: false,
       pulse: i * 1.1,
     }));
+
+    interactiveMirrors = (currentLevel.mirrors || []).map(([tx, ty], i) => ({
+      id: i,
+      x: tx * TILE + TILE / 2,
+      y: ty * TILE + TILE / 2,
+      used: false,
+      pulse: i * 0.9,
+    }));
+    nearbyMirror = null;
+    revealEnemyTimer = 0;
+    statusMessage = "";
+    statusMessageTimer = 0;
 
     cam.x = player.x - canvas.width / 2;
     cam.y = player.y - canvas.height / 2;
@@ -791,6 +831,21 @@
       player.battery = Math.min(100, player.battery + 6.5 * dt);
     }
 
+    // Check nearby interactive mirror
+    nearbyMirror = null;
+    let bestMirrorDist = 54;
+    for (const m of interactiveMirrors) {
+      if (m.used) continue;
+      const d = Math.hypot(player.x - m.x, player.y - m.y);
+      if (d < bestMirrorDist) {
+        bestMirrorDist = d;
+        nearbyMirror = m;
+      }
+    }
+
+    if (revealEnemyTimer > 0) revealEnemyTimer = Math.max(0, revealEnemyTimer - dt);
+    if (statusMessageTimer > 0) statusMessageTimer = Math.max(0, statusMessageTimer - dt);
+
     for (const s of shards) {
       if (!s.collected && Math.hypot(player.x - s.x, player.y - s.y) < player.r + 18) {
         s.collected = true;
@@ -908,12 +963,26 @@
     updateHUD();
   }
 
+  function activateMirror(mirror) {
+    mirror.used = true;
+    player.battery = Math.min(100, player.battery + 28);
+    revealEnemyTimer = 2.8;
+    lightningAlpha = Math.max(lightningAlpha, 0.55);
+    shakeMag = Math.max(shakeMag, 4.5);
+    statusMessage = "MIRROR REVEALED STALKER • +BATTERY";
+    statusMessageTimer = 2.6;
+    audio.playShard();
+  }
+
   function updateHUD() {
     hudLevelEl.textContent = `LEVEL ${currentLevelIdx + 1} • ${currentLevel.name}`;
     hudShardsEl.textContent = `${shardsCollected} / ${shards.length}`;
     barBatteryEl.style.width = `${player.battery}%`;
     barStaminaEl.style.width = `${player.stamina}%`;
-    if (exitOpen) {
+    if (statusMessageTimer > 0) {
+      hudStatusEl.textContent = statusMessage;
+      hudStatusEl.style.color = "#7ce0ff";
+    } else if (exitOpen) {
       hudStatusEl.textContent = "EXIT UNLOCKED — RUN EAST";
       hudStatusEl.style.color = "#7ce0ff";
     } else if (enemy.state === "chase") {
@@ -972,6 +1041,7 @@
     }
 
     renderReflections();
+    renderInteractiveMirrors();
 
     for (const s of shards) {
       if (s.collected) continue;
@@ -1049,6 +1119,62 @@
     }
 
     if (exitOpen && state === "playing") renderExitCompass();
+
+    if (revealEnemyTimer > 0 && state === "playing") {
+      const ex = viewOffsetX + enemy.x * viewScale;
+      const ey = viewOffsetY + enemy.y * viewScale;
+      const alpha = Math.min(1, revealEnemyTimer / 1.2) * (0.55 + Math.sin(elapsedTime * 12) * 0.25);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 59, 78, ${alpha})`;
+      ctx.fillStyle = `rgba(255, 59, 78, ${alpha * 0.35})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 22 * viewScale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function renderInteractiveMirrors() {
+    for (const m of interactiveMirrors) {
+      const pulse = m.used ? 0.25 : 0.7 + Math.sin(elapsedTime * 3 + m.pulse) * 0.3;
+      ctx.save();
+      ctx.translate(m.x, m.y);
+
+      ctx.fillStyle = m.used ? "#1a2229" : "#223444";
+      ctx.strokeStyle = m.used ? "rgba(120,145,160,0.4)" : `rgba(140, 228, 255, ${0.7 * pulse})`;
+      ctx.lineWidth = 2;
+      ctx.fillRect(-13, -18, 26, 36);
+      ctx.strokeRect(-13, -18, 26, 36);
+
+      const glassGrad = ctx.createLinearGradient(-10, -15, 10, 15);
+      if (m.used) {
+        glassGrad.addColorStop(0, "#10161c");
+        glassGrad.addColorStop(1, "#1c2630");
+      } else {
+        glassGrad.addColorStop(0, "#1b3a4f");
+        glassGrad.addColorStop(0.5, "#96e8ff");
+        glassGrad.addColorStop(1, "#163042");
+      }
+      ctx.fillStyle = glassGrad;
+      ctx.fillRect(-9, -14, 18, 28);
+
+      if (!m.used && nearbyMirror === m && state === "playing") {
+        ctx.fillStyle = "rgba(6, 12, 18, 0.88)";
+        ctx.strokeStyle = "#7ce0ff";
+        ctx.lineWidth = 1;
+        ctx.fillRect(-34, -38, 68, 16);
+        ctx.strokeRect(-34, -38, 68, 16);
+        ctx.fillStyle = "#e8f5ff";
+        ctx.font = "bold 9px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("[E] INSPECT", 0, -30);
+      }
+
+      ctx.restore();
+    }
   }
 
   function renderPlayer() {
