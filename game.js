@@ -543,6 +543,12 @@
       return;
     }
 
+    if (state === "playing" && k === " ") {
+      e.preventDefault();
+      detectEntityWithMirror();
+      return;
+    }
+
     if (state === "playing" && (k === "tab" || k === "q")) {
       e.preventDefault();
       cycleNearbyMirror();
@@ -1048,6 +1054,44 @@
     audio.playClick();
   }
 
+  function detectEntityWithMirror() {
+    if (!nearbyMirror || nearbyMirror.used) {
+      statusMessage = "NO MIRROR SELECTED — MOVE CLOSER";
+      statusMessageTimer = 1.8;
+      audio.playTone(150, 0.16, "square", 0.05, 95);
+      return;
+    }
+
+    const m = nearbyMirror;
+    const nx = Math.sin(m.angle);
+    const ny = -Math.cos(m.angle);
+    let found = null;
+    for (const ent of entities) {
+      const dx = ent.x - m.x;
+      const dy = ent.y - m.y;
+      const dot = dx * nx + dy * ny;
+      if (dot > 0 && dot <= 340) {
+        found = ent;
+        break;
+      }
+    }
+
+    if (found) {
+      revealEnemyTimer = 3.5;
+      player.battery = Math.min(100, player.battery + 20);
+      lightningAlpha = Math.max(lightningAlpha, 0.45);
+      shakeMag = Math.max(shakeMag, 3.5);
+      statusMessage = "ENTITY DETECTED! • +BATTERY";
+      statusMessageTimer = 2.6;
+      audio.playShard();
+    } else {
+      shakeMag = Math.max(shakeMag, 2.5);
+      statusMessage = "NO ENTITY IN REFLECTION — ROTATE [A/E]";
+      statusMessageTimer = 2.0;
+      audio.playTone(130, 0.22, "sawtooth", 0.06, 72);
+    }
+  }
+
   function rotateMirror(mirror, deltaAngle) {
     mirror.angle = (mirror.angle + deltaAngle) % (Math.PI * 2);
     const deg = Math.round((((mirror.angle * 180) / Math.PI) % 360 + 360) % 360);
@@ -1336,13 +1380,13 @@
         ctx.fillStyle = "rgba(6, 12, 18, 0.92)";
         ctx.strokeStyle = "#ffe082";
         ctx.lineWidth = 1.2;
-        ctx.fillRect(-66, -46, 132, 17);
-        ctx.strokeRect(-66, -46, 132, 17);
+        ctx.fillRect(-74, -46, 148, 17);
+        ctx.strokeRect(-74, -46, 148, 17);
         ctx.fillStyle = "#ffe8a3";
         ctx.font = "bold 9px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText("[A/E] ROTATE • [CLICK]", 0, -37.5);
+        ctx.fillText("[A/E] ROTATE • [SPACE] DETECT", 0, -37.5);
       }
 
       ctx.restore();
