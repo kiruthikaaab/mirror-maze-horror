@@ -209,7 +209,6 @@
     },
     {
       name: "FRACTURED WING",
-      isDualTarget: true,
       enemyCount: 2,
       enemySpeed: 90,
       enemyChaseSpeed: 145,
@@ -231,11 +230,11 @@
         [18, 11],
       ],
       mirrors: [
-        [3, 1],
-        [7, 5],
-        [13, 5],
-        [17, 7],
-        [7, 11],
+        [3, 1, 90],
+        [7, 5, -45],
+        [13, 5, 45],
+        [17, 7, 180],
+        [7, 11, 90],
       ],
       patrol: [
         [10, 1],
@@ -288,13 +287,13 @@
         [18, 9],
       ],
       mirrors: [
-        [5, 5],
-        [15, 5],
-        [10, 3],
-        [10, 9],
-        [5, 11],
-        [15, 11],
-        [18, 7],
+        [5, 5, 45],
+        [15, 5, -45],
+        [10, 3, 180],
+        [10, 9, 90],
+        [5, 11, -45],
+        [15, 11, 135],
+        [18, 7, 0],
       ],
       patrol: [
         [1, 1],
@@ -348,12 +347,12 @@
         [19, 11],
       ],
       mirrors: [
-        [5, 3],
-        [15, 3],
-        [7, 7],
-        [13, 7],
-        [5, 11],
-        [15, 11],
+        [5, 3, 90],
+        [15, 3, -90],
+        [7, 7, 45],
+        [13, 7, -45],
+        [5, 11, 135],
+        [15, 11, -135],
       ],
       patrol: [
         [1, 1],
@@ -506,6 +505,7 @@
   let interactiveMirrors = [];
   let nearbyMirror = null;
   let revealEnemyTimer = 0;
+  let revealedEntityId = null;
   let statusMessage = "";
   let statusMessageTimer = 0;
   let tutorialStep = 0; // 0 = select & rotate mirror, 1 = press SPACE to detect entity, 2 = done
@@ -608,11 +608,11 @@
       audio.playClick();
     }
 
-    if (state === "playing" && k === "a" && nearbyMirror && !nearbyMirror.used) {
+    if (state === "playing" && k === "z" && nearbyMirror && !nearbyMirror.used) {
       rotateMirror(nearbyMirror, -Math.PI / 4);
     }
 
-    if (state === "playing" && k === "e" && nearbyMirror && !nearbyMirror.used) {
+    if (state === "playing" && k === "c" && nearbyMirror && !nearbyMirror.used) {
       rotateMirror(nearbyMirror, Math.PI / 4);
     }
 
@@ -768,13 +768,25 @@
 
     targetsDetected = 0;
     detectionScore = 0;
-    hazards = (currentLevel.hazards || []).map(([tx, ty], i) => ({
-      x: tx * TILE + TILE / 2,
-      y: ty * TILE + TILE / 2,
-      r: 22,
-      phase: i * 1.4,
-      active: false,
-    }));
+    hazards = (currentLevel.hazards || []).map(([tx, ty], i) => {
+      const horizontalPath = !isWall(tx - 1, ty) && !isWall(tx + 1, ty);
+      const verticalPath = !isWall(tx, ty - 1) && !isWall(tx, ty + 1);
+      const axis = horizontalPath && verticalPath
+        ? (i % 2 === 0 ? "x" : "y")
+        : horizontalPath ? "x" : "y";
+      return {
+        x: tx * TILE + TILE / 2,
+        y: ty * TILE + TILE / 2,
+        originX: tx * TILE + TILE / 2,
+        originY: ty * TILE + TILE / 2,
+        axis,
+        travel: horizontalPath || verticalPath ? 20 : 10,
+        r: 18,
+        phase: i * 1.4,
+        active: false,
+        warning: false,
+      };
+    });
 
     shards = currentLevel.shards.map(([tx, ty], i) => ({
       id: i,
@@ -784,16 +796,17 @@
       pulse: i * 1.1,
     }));
 
-    interactiveMirrors = (currentLevel.mirrors || []).map(([tx, ty], i) => ({
+    interactiveMirrors = (currentLevel.mirrors || []).map(([tx, ty, angle = 0], i) => ({
       id: i,
       x: tx * TILE + TILE / 2,
       y: ty * TILE + TILE / 2,
-      angle: 0,
+      angle: (angle * Math.PI) / 180,
       used: false,
       pulse: i * 0.9,
     }));
     nearbyMirror = null;
     revealEnemyTimer = 0;
+    revealedEntityId = null;
     statusMessage = "";
     statusMessageTimer = 0;
     tutorialStep = currentLevel.isTutorial ? 0 : 2;
@@ -1006,9 +1019,13 @@
     if (revealEnemyTimer > 0) revealEnemyTimer = Math.max(0, revealEnemyTimer - dt);
     if (statusMessageTimer > 0) statusMessageTimer = Math.max(0, statusMessageTimer - dt);
 
-    // Dynamic pulsing glass hazards
+    // Predictable moving glass hazards: their warning state is shown before contact.
     for (const h of hazards) {
-      h.active = Math.sin(elapsedTime * 2.2 + h.phase) > 0.25;
+      const pulse = Math.sin(elapsedTime * 2.2 + h.phase);
+      h.x = h.originX + (h.axis === "x" ? Math.sin(elapsedTime * 1.1 + h.phase) * h.travel : 0);
+      h.y = h.originY + (h.axis === "y" ? Math.sin(elapsedTime * 1.1 + h.phase) * h.travel : 0);
+      h.active = pulse > 0.25;
+      h.warning = pulse > -0.8 && pulse <= 0.25 && Math.cos(elapsedTime * 2.2 + h.phase) > 0;
       if (h.active && Math.hypot(player.x - h.x, player.y - h.y) < player.r + h.r - 4) {
         player.stamina = Math.max(0, player.stamina - 35 * dt);
         player.vx *= 0.85;
@@ -1168,45 +1185,63 @@
     }
 
     const m = nearbyMirror;
-    const nx = Math.sin(m.angle);
-    const ny = -Math.cos(m.angle);
-    let found = null;
-    for (const ent of entities) {
-      const dx = ent.x - m.x;
-      const dy = ent.y - m.y;
-      const dot = dx * nx + dy * ny;
-      if (dot > 0 && dot <= 340) {
-        found = ent;
-        break;
-      }
-    }
+    const visibleTargets = getMirrorTargets(m);
+    const target = visibleTargets.find(({ entity }) => !entity.detected) || visibleTargets[0] || null;
+    const found = target ? target.entity : null;
 
     if (found) {
       revealEnemyTimer = 3.5;
-      detectionScore += 100;
-      player.battery = Math.min(100, player.battery + 20);
-      lightningAlpha = Math.max(lightningAlpha, 0.45);
-      shakeMag = Math.max(shakeMag, 3.5);
-      if (currentLevel.isDualTarget && !found.detected) {
+      revealedEntityId = found.id;
+      const newlyDetected = !found.detected;
+      if (newlyDetected) {
         found.detected = true;
         targetsDetected++;
-        statusMessage = `TARGET LOCATED (${targetsDetected}/${entities.length}) • SCORE: ${detectionScore}`;
-        statusMessageTimer = 2.8;
-      } else if (currentLevel.isTutorial && tutorialStep < 2) {
+        detectionScore += 100;
+        player.battery = Math.min(100, player.battery + 20);
+      }
+      lightningAlpha = Math.max(lightningAlpha, 0.45);
+      shakeMag = Math.max(shakeMag, 3.5);
+      if (currentLevel.isTutorial && tutorialStep < 2) {
         tutorialStep = 2;
         statusMessage = "TUTORIAL COMPLETE! COLLECT SHARDS & EXIT";
         statusMessageTimer = 4.0;
+      } else if (newlyDetected) {
+        statusMessage = `ENTITY ${found.id + 1} LOCATED • ${targetsDetected}/${entities.length} • +100`;
+        statusMessageTimer = 2.8;
       } else {
-        statusMessage = `ENTITY DETECTED! • SCORE: ${detectionScore}`;
+        statusMessage = `ENTITY ${found.id + 1} ALREADY LOCATED • ${targetsDetected}/${entities.length}`;
         statusMessageTimer = 2.6;
       }
       audio.playShard();
     } else {
       shakeMag = Math.max(shakeMag, 2.5);
-      statusMessage = "NO ENTITY IN REFLECTION — ROTATE [A/E]";
+      statusMessage = "NO ENTITY IN REFLECTION — ROTATE [Z/C]";
       statusMessageTimer = 2.0;
       audio.playTone(130, 0.22, "sawtooth", 0.06, 72);
     }
+  }
+
+  function getMirrorTargets(mirror) {
+    const nx = Math.sin(mirror.angle);
+    const ny = -Math.cos(mirror.angle);
+    const halfAngle = Math.cos(Math.PI / 4);
+    return entities
+      .map((ent) => {
+        const dx = ent.x - mirror.x;
+        const dy = ent.y - mirror.y;
+        const dist = Math.hypot(dx, dy);
+        const facing = dist > 0 ? (dx * nx + dy * ny) / dist : 0;
+        return { ent, dx, dy, dist, facing };
+      })
+      .filter(({ ent, dist, facing }) =>
+        dist <= 340 && facing >= halfAngle && hasLineOfSight(mirror.x, mirror.y, ent.x, ent.y)
+      )
+      .sort((a, b) => a.dist - b.dist)
+      .map(({ ent, dx, dy }) => ({
+        entity: ent,
+        reflectionX: dx - 2 * (dx * nx + dy * ny) * nx,
+        reflectionY: dy - 2 * (dx * nx + dy * ny) * ny,
+      }));
   }
 
   function rotateMirror(mirror, deltaAngle) {
@@ -1227,6 +1262,7 @@
     mirror.used = true;
     player.battery = Math.min(100, player.battery + 28);
     revealEnemyTimer = 2.8;
+    revealedEntityId = entities.length > 0 ? entities[0].id : null;
     lightningAlpha = Math.max(lightningAlpha, 0.55);
     shakeMag = Math.max(shakeMag, 4.5);
     statusMessage = "MIRROR REVEALED STALKER • +BATTERY";
@@ -1242,21 +1278,21 @@
     if (statusMessageTimer > 0) {
       hudStatusEl.textContent = statusMessage;
       hudStatusEl.style.color = "#7ce0ff";
-    } else if (currentLevel.isDualTarget) {
-      hudStatusEl.textContent = `DETECTED: ${targetsDetected}/${entities.length} • EXIT OPEN EAST`;
+    } else if (hazards.some((h) => h.active && Math.hypot(player.x - h.x, player.y - h.y) < h.r + player.r + 30)) {
+      hudStatusEl.textContent = "GLASS HAZARD: RED IS ACTIVE — KEEP CLEAR";
+      hudStatusEl.style.color = "#ff6978";
+    } else if (hazards.some((h) => h.warning && Math.hypot(player.x - h.x, player.y - h.y) < h.r + player.r + 30)) {
+      hudStatusEl.textContent = "GLASS HAZARD MOVING — WAIT FOR RED TO FADE";
       hudStatusEl.style.color = "#ffe082";
     } else if (currentLevel.isTutorial && tutorialStep === 0) {
-      hudStatusEl.textContent = statusMessage;
-      hudStatusEl.style.color = "#7ce0ff";
-    } else if (currentLevel.isTutorial && tutorialStep === 0) {
-      hudStatusEl.textContent = "STEP 1: MOVE TO MIRROR & ROTATE [A / E]";
+      hudStatusEl.textContent = "STEP 1: MOVE TO MIRROR & ROTATE [Z / C]";
       hudStatusEl.style.color = "#ffe082";
     } else if (currentLevel.isTutorial && tutorialStep === 1) {
       hudStatusEl.textContent = "STEP 2: OBSERVE REFLECTION & PRESS [SPACE]";
       hudStatusEl.style.color = "#ffe082";
     } else if (exitOpen) {
-      hudStatusEl.textContent = "EXIT UNLOCKED — RUN EAST";
-      hudStatusEl.style.color = "#7ce0ff";
+      hudStatusEl.textContent = `${targetsDetected}/${entities.length} ENTITIES FOUND • EXIT OPEN EAST`;
+      hudStatusEl.style.color = targetsDetected === entities.length ? "#7ce0ff" : "#ffe082";
     } else if (enemy.state === "chase") {
       hudStatusEl.textContent = "IT SEES YOU";
       hudStatusEl.style.color = "#ff3b4e";
@@ -1324,18 +1360,6 @@
     renderReflections();
     renderHazards();
     renderInteractiveMirrors();
-
-    // Dynamic pulsing glass hazards
-    for (const h of hazards) {
-      h.active = Math.sin(elapsedTime * 2.2 + h.phase) > 0.25;
-      if (h.active && Math.hypot(player.x - h.x, player.y - h.y) < player.r + h.r - 4) {
-        player.stamina = Math.max(0, player.stamina - 35 * dt);
-        player.vx *= 0.85;
-        player.vy *= 0.85;
-        shakeMag = Math.max(shakeMag, 3);
-        damageFlashEl.style.opacity = "0.42";
-      }
-    }
 
     for (const s of shards) {
       if (s.collected) continue;
@@ -1415,36 +1439,60 @@
     if (exitOpen && state === "playing") renderExitCompass();
 
     if (revealEnemyTimer > 0 && state === "playing") {
-      const ex = viewOffsetX + enemy.x * viewScale;
-      const ey = viewOffsetY + enemy.y * viewScale;
-      const alpha = Math.min(1, revealEnemyTimer / 1.2) * (0.55 + Math.sin(elapsedTime * 12) * 0.25);
-      ctx.save();
-      ctx.strokeStyle = `rgba(255, 59, 78, ${alpha})`;
-      ctx.fillStyle = `rgba(255, 59, 78, ${alpha * 0.35})`;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(ex, ey, 22 * viewScale, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
+      const revealedEntity = entities.find((ent) => ent.id === revealedEntityId);
+      if (revealedEntity) {
+        const ex = viewOffsetX + revealedEntity.x * viewScale;
+        const ey = viewOffsetY + revealedEntity.y * viewScale;
+        const alpha = Math.min(1, revealEnemyTimer / 1.2) * (0.55 + Math.sin(elapsedTime * 12) * 0.25);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 59, 78, ${alpha})`;
+        ctx.fillStyle = `rgba(255, 59, 78, ${alpha * 0.35})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 22 * viewScale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   }
 
   function renderHazards() {
     for (const h of hazards) {
       ctx.save();
+      ctx.strokeStyle = "rgba(255, 224, 130, 0.28)";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 5]);
+      ctx.beginPath();
+      if (h.axis === "x") {
+        ctx.moveTo(h.originX - h.travel, h.originY);
+        ctx.lineTo(h.originX + h.travel, h.originY);
+      } else {
+        ctx.moveTo(h.originX, h.originY - h.travel);
+        ctx.lineTo(h.originX, h.originY + h.travel);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.translate(h.x, h.y);
       if (h.active) {
         const pulse = 0.65 + Math.sin(elapsedTime * 10 + h.phase) * 0.35;
-        ctx.fillStyle = `rgba(255, 42, 68, ${0.28 * pulse})`;
-        ctx.strokeStyle = `rgba(255, 80, 100, ${0.8 * pulse})`;
+        ctx.fillStyle = `rgba(255, 42, 68, ${0.34 * pulse})`;
+        ctx.strokeStyle = `rgba(255, 80, 100, ${0.9 * pulse})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, h.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (h.warning) {
+        ctx.fillStyle = "rgba(255, 190, 75, 0.2)";
+        ctx.strokeStyle = "rgba(255, 210, 115, 0.85)";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(0, 0, h.r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       } else {
-        ctx.strokeStyle = "rgba(255, 90, 110, 0.22)";
+        ctx.strokeStyle = "rgba(155, 205, 228, 0.28)";
         ctx.setLineDash([4, 4]);
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -1508,18 +1556,11 @@
 
       // Live Mirror Reflection Mechanic: show approaching entities reflected across this mirror's rotated plane
       if (!m.used) {
-        const nx = Math.sin(m.angle);
-        const ny = -Math.cos(m.angle);
-        for (const ent of entities) {
-          const dx = ent.x - m.x;
-          const dy = ent.y - m.y;
-          const dot = dx * nx + dy * ny; // distance in front of the mirror face
-          if (dot <= 0 || dot > 340) continue;
-
-          // Reflected position across the mirror plane (world coordinates relative to mirror center)
-          const rx = dx - 2 * dot * nx;
-          const ry = dy - 2 * dot * ny;
-          const alpha = Math.max(0.2, (1 - dot / 340) * 0.85);
+        for (const target of getMirrorTargets(m)) {
+          const ent = target.entity;
+          const rx = target.reflectionX;
+          const ry = target.reflectionY;
+          const alpha = Math.max(0.2, (1 - Math.hypot(rx, ry) / 340) * 0.85);
 
           ctx.save();
           ctx.globalAlpha = alpha;
@@ -1569,7 +1610,7 @@
         ctx.font = "bold 9px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText("[A/E] ROTATE • [SPACE] DETECT", 0, -37.5);
+        ctx.fillText("[Z/C] ROTATE • [SPACE] DETECT", 0, -37.5);
       }
 
       ctx.restore();
