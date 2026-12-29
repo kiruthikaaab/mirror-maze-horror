@@ -11,6 +11,7 @@
   const lightCtx = lightCanvas.getContext("2d");
 
   const hudEl = document.getElementById("hud");
+  const hudLevelEl = document.getElementById("hud-level");
   const hudShardsEl = document.getElementById("hud-shards");
   const hudStatusEl = document.getElementById("hud-status");
   const barBatteryEl = document.getElementById("bar-battery");
@@ -18,15 +19,37 @@
   const damageFlashEl = document.getElementById("damage-flash");
 
   const screenTitle = document.getElementById("screen-title");
+  const screenInstructions = document.getElementById("screen-instructions");
+  const screenPause = document.getElementById("screen-pause");
   const screenGameOver = document.getElementById("screen-gameover");
   const screenVictory = document.getElementById("screen-victory");
+
+  const pauseLevelLabelEl = document.getElementById("pause-level-label");
   const gameoverStatsEl = document.getElementById("gameover-stats");
+  const victoryEyebrowEl = document.getElementById("victory-eyebrow");
+  const victoryTitleEl = document.getElementById("victory-title");
   const victoryStatsEl = document.getElementById("victory-stats");
 
+  const levelCards = Array.from(document.querySelectorAll(".level-card"));
+
   const btnStart = document.getElementById("btn-start");
-  const btnRetry = document.getElementById("btn-retry");
-  const btnPlayAgain = document.getElementById("btn-play-again");
+  const btnInstructions = document.getElementById("btn-instructions");
+  const btnCloseInstructions = document.getElementById("btn-close-instructions");
+
+  const btnHudPause = document.getElementById("btn-hud-pause");
+  const btnHudRestart = document.getElementById("btn-hud-restart");
   const btnMute = document.getElementById("btn-mute");
+
+  const btnResume = document.getElementById("btn-resume");
+  const btnPauseRestart = document.getElementById("btn-pause-restart");
+  const btnPauseMenu = document.getElementById("btn-pause-menu");
+
+  const btnRetry = document.getElementById("btn-retry");
+  const btnGameOverMenu = document.getElementById("btn-gameover-menu");
+
+  const btnNextLevel = document.getElementById("btn-next-level");
+  const btnVictoryRestart = document.getElementById("btn-victory-restart");
+  const btnVictoryMenu = document.getElementById("btn-victory-menu");
 
   // -----------------------------
   // Audio Engine (Procedural Web Audio)
@@ -49,7 +72,6 @@
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
 
-      // Low ominous drone
       const osc1 = this.ctx.createOscillator();
       const osc2 = this.ctx.createOscillator();
       const filter = this.ctx.createBiquadFilter();
@@ -63,7 +85,7 @@
       filter.type = "lowpass";
       filter.frequency.value = 140;
 
-      this.ambientGain.gain.value = this.muted ? 0 : 0.06;
+      this.ambientGain.gain.value = this.muted ? 0 : 0.055;
 
       osc1.connect(filter);
       osc2.connect(filter);
@@ -77,7 +99,7 @@
     setMuted(m) {
       this.muted = m;
       if (this.ambientGain && this.ctx) {
-        this.ambientGain.gain.setTargetAtTime(m ? 0 : 0.06, this.ctx.currentTime, 0.15);
+        this.ambientGain.gain.setTargetAtTime(m ? 0 : 0.055, this.ctx.currentTime, 0.15);
       }
       btnMute.textContent = m ? "🔇" : "🔊";
     }
@@ -139,31 +161,140 @@
   const audio = new HorrorAudio();
 
   // -----------------------------
-  // Maze Map (1 = Dark Wall, 2 = Mirror Wall, 0 = Floor, E = Exit)
+  // Levels Configuration
   // -----------------------------
   const TILE = 64;
-  const MAP_STR = [
-    "111111111111111111111",
-    "100000200000002000001",
-    "102210201112102012201",
-    "100010000000100010001",
-    "121020222102222020121",
-    "100000200000002000001",
-    "101120102101201021101",
-    "100000002000200000001",
-    "122011100020001110221",
-    "100000202000202000001",
-    "101210202010202012101",
-    "100000000000000000001",
-    "121022121020121220121",
-    "10000000000000000000E",
-    "111111111111111111111",
+
+  const LEVELS = [
+    {
+      name: "HALL OF GLASS",
+      enemySpeed: 76,
+      enemyChaseSpeed: 128,
+      batteryDrain: 2.1,
+      playerStart: [1, 7],
+      enemyStart: [18, 3],
+      shards: [
+        [1, 1],
+        [19, 1],
+        [10, 5],
+        [1, 13],
+      ],
+      patrol: [
+        [10, 1],
+        [19, 1],
+        [19, 11],
+        [10, 13],
+        [1, 11],
+        [1, 5],
+      ],
+      map: [
+        "111111111111111111111",
+        "100000200000002000001",
+        "102210201112102012201",
+        "100010000000100010001",
+        "121020222102222020121",
+        "100000200000002000001",
+        "101120102101201021101",
+        "100000002000200000001",
+        "122011100020001110221",
+        "100000202000202000001",
+        "101210202010202012101",
+        "100000000000000000001",
+        "121022121020121220121",
+        "10000000000000000000E",
+        "111111111111111111111",
+      ],
+    },
+    {
+      name: "FRACTURED WING",
+      enemySpeed: 90,
+      enemyChaseSpeed: 145,
+      batteryDrain: 2.7,
+      playerStart: [1, 1],
+      enemyStart: [15, 9],
+      shards: [
+        [19, 1],
+        [10, 3],
+        [1, 13],
+        [10, 11],
+        [18, 11],
+      ],
+      patrol: [
+        [10, 1],
+        [19, 5],
+        [15, 9],
+        [10, 13],
+        [3, 9],
+        [5, 3],
+      ],
+      map: [
+        "111111111111111111111",
+        "100002000000002000001",
+        "101202012222102021201",
+        "101000000000000000101",
+        "102012102101201210201",
+        "100000200000002000001",
+        "121210102202201012121",
+        "100000000000000000001",
+        "102212102010201212201",
+        "100000200000002000001",
+        "101020201222102020101",
+        "100020000000000020001",
+        "121012202101202210121",
+        "10000000000000000000E",
+        "111111111111111111111",
+      ],
+    },
+    {
+      name: "INFINITE CORE",
+      enemySpeed: 102,
+      enemyChaseSpeed: 158,
+      batteryDrain: 3.3,
+      playerStart: [1, 7],
+      enemyStart: [10, 7],
+      shards: [
+        [1, 1],
+        [19, 1],
+        [10, 1],
+        [1, 13],
+        [10, 13],
+        [18, 9],
+      ],
+      patrol: [
+        [1, 1],
+        [10, 3],
+        [19, 1],
+        [19, 11],
+        [10, 11],
+        [1, 13],
+        [10, 7],
+      ],
+      map: [
+        "111111111111111111111",
+        "100020000000000020001",
+        "102020221020122020201",
+        "102000002000200000201",
+        "102212202010202212201",
+        "100000000000000000001",
+        "121022201202102220121",
+        "100020000000000020001",
+        "121020221020122020121",
+        "100000002000200000001",
+        "102212202010202212201",
+        "100000000000000000001",
+        "102022121020121220201",
+        "10000000000000000000E",
+        "111111111111111111111",
+      ],
+    },
   ];
 
-  const ROWS = MAP_STR.length;
-  const COLS = MAP_STR[0].length;
-  const WORLD_W = COLS * TILE;
-  const WORLD_H = ROWS * TILE;
+  let currentLevelIdx = 0;
+  let currentLevel = LEVELS[0];
+  let MAP_STR = currentLevel.map;
+  let ROWS = MAP_STR.length;
+  let COLS = MAP_STR[0].length;
+  let wallSegments = [];
 
   function getTile(tx, ty) {
     if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return "1";
@@ -179,10 +310,26 @@
     return getTile(tx, ty) === "2";
   }
 
+  function buildWallSegments() {
+    wallSegments = [];
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        if (!isWall(x, y)) continue;
+        const mirror = isMirror(x, y);
+        const px = x * TILE;
+        const py = y * TILE;
+        if (!isWall(x, y - 1)) wallSegments.push({ x1: px, y1: py, x2: px + TILE, y2: py, mirror, nx: 0, ny: -1 });
+        if (!isWall(x, y + 1)) wallSegments.push({ x1: px, y1: py + TILE, x2: px + TILE, y2: py + TILE, mirror, nx: 0, ny: 1 });
+        if (!isWall(x - 1, y)) wallSegments.push({ x1: px, y1: py, x2: px, y2: py + TILE, mirror, nx: -1, ny: 0 });
+        if (!isWall(x + 1, y)) wallSegments.push({ x1: px + TILE, y1: py, x2: px + TILE, y2: py + TILE, mirror, nx: 1, ny: 0 });
+      }
+    }
+  }
+
   // -----------------------------
   // Game State
   // -----------------------------
-  let state = "title"; // title | playing | gameover | victory
+  let state = "title"; // title | playing | paused | gameover | victory
   let lastTime = 0;
   let elapsedTime = 0;
   let shakeMag = 0;
@@ -197,14 +344,14 @@
     y: 0,
     r: 14,
     angle: 0,
-    speed: 145,
-    sprintSpeed: 230,
+    speed: 148,
+    sprintSpeed: 234,
     stamina: 100,
     battery: 100,
     flashlightOn: true,
     moving: false,
     sprinting: false,
-    trail: [], // delayed reflection positions
+    trail: [],
   };
 
   const enemy = {
@@ -212,34 +359,12 @@
     y: 0,
     r: 16,
     angle: 0,
-    speed: 88,
-    chaseSpeed: 142,
-    state: "patrol", // patrol | chase
+    state: "patrol",
     alertTimer: 0,
     targetX: 0,
     targetY: 0,
     patrolIdx: 0,
-    visible: false,
   };
-
-  const PATROL_POINTS = [
-    [10, 1],
-    [19, 1],
-    [19, 11],
-    [10, 13],
-    [1, 11],
-    [1, 5],
-    [10, 7],
-    [15, 5],
-  ];
-
-  const SHARD_SPAWNS = [
-    [1, 1],
-    [19, 1],
-    [10, 5],
-    [1, 13],
-    [15, 11],
-  ];
 
   let shards = [];
   let shardsCollected = 0;
@@ -248,19 +373,45 @@
 
   const cam = { x: 0, y: 0 };
 
-  // Pre-build wall segments for raycasting & reflections
-  const wallSegments = [];
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      if (!isWall(x, y)) continue;
-      const mirror = isMirror(x, y);
-      const px = x * TILE;
-      const py = y * TILE;
-      if (!isWall(x, y - 1)) wallSegments.push({ x1: px, y1: py, x2: px + TILE, y2: py, mirror, nx: 0, ny: -1 });
-      if (!isWall(x, y + 1)) wallSegments.push({ x1: px, y1: py + TILE, x2: px + TILE, y2: py + TILE, mirror, nx: 0, ny: 1 });
-      if (!isWall(x - 1, y)) wallSegments.push({ x1: px, y1: py, x2: px, y2: py + TILE, mirror, nx: -1, ny: 0 });
-      if (!isWall(x + 1, y)) wallSegments.push({ x1: px + TILE, y1: py, x2: px + TILE, y2: py + TILE, mirror, nx: 1, ny: 0 });
-    }
+  // -----------------------------
+  // UI Screen Helpers
+  // -----------------------------
+  function hideAllScreens() {
+    screenTitle.classList.add("hidden");
+    screenInstructions.classList.add("hidden");
+    screenPause.classList.add("hidden");
+    screenGameOver.classList.add("hidden");
+    screenVictory.classList.add("hidden");
+  }
+
+  function showTitleScreen() {
+    state = "title";
+    hideAllScreens();
+    hudEl.classList.add("hidden");
+    damageFlashEl.style.opacity = "0";
+    screenTitle.classList.remove("hidden");
+  }
+
+  function pauseGame() {
+    if (state !== "playing") return;
+    state = "paused";
+    pauseLevelLabelEl.textContent = `LEVEL ${currentLevelIdx + 1} • ${currentLevel.name}`;
+    screenPause.classList.remove("hidden");
+  }
+
+  function resumeGame() {
+    if (state !== "paused") return;
+    state = "playing";
+    screenPause.classList.add("hidden");
+    lastTime = 0;
+  }
+
+  function selectLevel(idx) {
+    currentLevelIdx = idx;
+    levelCards.forEach((card) => {
+      card.classList.toggle("active", Number(card.dataset.level) === idx);
+    });
+    loadLevel(idx);
   }
 
   // -----------------------------
@@ -281,14 +432,26 @@
   window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
     keys[k] = true;
-    if (state === "playing") {
-      if (k === "f") {
-        player.flashlightOn = !player.flashlightOn;
-        audio.playClick();
-      }
-      if (k === "m") {
-        audio.toggleMute();
-      }
+
+    if (k === "m") {
+      audio.toggleMute();
+      return;
+    }
+
+    if (k === "escape" || k === "p") {
+      if (state === "playing") pauseGame();
+      else if (state === "paused") resumeGame();
+      return;
+    }
+
+    if (k === "r" && (state === "playing" || state === "paused")) {
+      startLevel(currentLevelIdx);
+      return;
+    }
+
+    if (state === "playing" && k === "f") {
+      player.flashlightOn = !player.flashlightOn;
+      audio.playClick();
     }
   });
 
@@ -310,35 +473,80 @@
     }
   });
 
-  btnStart.addEventListener("click", startGame);
-  btnRetry.addEventListener("click", startGame);
-  btnPlayAgain.addEventListener("click", startGame);
+  // Button Bindings
+  levelCards.forEach((card) => {
+    card.addEventListener("click", () => {
+      selectLevel(Number(card.dataset.level));
+      audio.init();
+      audio.playClick();
+    });
+  });
+
+  btnStart.addEventListener("click", () => startLevel(currentLevelIdx));
+  btnInstructions.addEventListener("click", () => {
+    screenTitle.classList.add("hidden");
+    screenInstructions.classList.remove("hidden");
+  });
+  btnCloseInstructions.addEventListener("click", () => {
+    screenInstructions.classList.add("hidden");
+    screenTitle.classList.remove("hidden");
+  });
+
+  btnHudPause.addEventListener("click", pauseGame);
+  btnHudRestart.addEventListener("click", () => startLevel(currentLevelIdx));
   btnMute.addEventListener("click", () => audio.toggleMute());
 
+  btnResume.addEventListener("click", resumeGame);
+  btnPauseRestart.addEventListener("click", () => startLevel(currentLevelIdx));
+  btnPauseMenu.addEventListener("click", showTitleScreen);
+
+  btnRetry.addEventListener("click", () => startLevel(currentLevelIdx));
+  btnGameOverMenu.addEventListener("click", showTitleScreen);
+
+  btnNextLevel.addEventListener("click", () => {
+    if (currentLevelIdx + 1 < LEVELS.length) {
+      selectLevel(currentLevelIdx + 1);
+      startLevel(currentLevelIdx);
+    } else {
+      selectLevel(0);
+      startLevel(0);
+    }
+  });
+  btnVictoryRestart.addEventListener("click", () => startLevel(currentLevelIdx));
+  btnVictoryMenu.addEventListener("click", showTitleScreen);
+
   // -----------------------------
-  // Setup / Reset
+  // Level Load / Start / End
   // -----------------------------
-  function resetGame() {
+  function loadLevel(idx) {
+    currentLevelIdx = idx;
+    currentLevel = LEVELS[idx];
+    MAP_STR = currentLevel.map;
+    ROWS = MAP_STR.length;
+    COLS = MAP_STR[0].length;
+    buildWallSegments();
+
     elapsedTime = 0;
     shakeMag = 0;
     shardsCollected = 0;
     exitOpen = false;
+    exitPos = { x: 20 * TILE + TILE / 2, y: 13 * TILE + TILE / 2 };
 
-    player.x = 1 * TILE + TILE / 2;
-    player.y = 7 * TILE + TILE / 2;
+    player.x = currentLevel.playerStart[0] * TILE + TILE / 2;
+    player.y = currentLevel.playerStart[1] * TILE + TILE / 2;
     player.angle = 0;
     player.stamina = 100;
     player.battery = 100;
     player.flashlightOn = true;
     player.trail = [];
 
-    enemy.x = 18 * TILE + TILE / 2;
-    enemy.y = 3 * TILE + TILE / 2;
+    enemy.x = currentLevel.enemyStart[0] * TILE + TILE / 2;
+    enemy.y = currentLevel.enemyStart[1] * TILE + TILE / 2;
     enemy.state = "patrol";
     enemy.alertTimer = 0;
     enemy.patrolIdx = 0;
 
-    shards = SHARD_SPAWNS.map(([tx, ty], i) => ({
+    shards = currentLevel.shards.map(([tx, ty], i) => ({
       id: i,
       x: tx * TILE + TILE / 2,
       y: ty * TILE + TILE / 2,
@@ -348,18 +556,16 @@
 
     cam.x = player.x - canvas.width / 2;
     cam.y = player.y - canvas.height / 2;
-
     damageFlashEl.style.opacity = "0";
     updateHUD();
   }
 
-  function startGame() {
+  function startLevel(idx) {
     audio.init();
-    resetGame();
+    loadLevel(idx);
     state = "playing";
-    screenTitle.classList.add("hidden");
-    screenGameOver.classList.add("hidden");
-    screenVictory.classList.add("hidden");
+    lastTime = 0;
+    hideAllScreens();
     hudEl.classList.remove("hidden");
   }
 
@@ -368,12 +574,23 @@
     hudEl.classList.add("hidden");
     if (victory) {
       audio.playVictory();
-      victoryStatsEl.textContent = `Escaped in ${elapsedTime.toFixed(1)}s with all ${shards.length} shards.`;
+      const hasNext = currentLevelIdx + 1 < LEVELS.length;
+      if (hasNext) {
+        victoryEyebrowEl.textContent = `LEVEL ${currentLevelIdx + 1} CLEARED`;
+        victoryTitleEl.textContent = "ESCAPED";
+        victoryStatsEl.textContent = `Finished ${currentLevel.name} in ${elapsedTime.toFixed(1)}s.`;
+        btnNextLevel.textContent = "NEXT LEVEL";
+      } else {
+        victoryEyebrowEl.textContent = "ALL LEVELS CLEARED";
+        victoryTitleEl.textContent = "SURVIVOR";
+        victoryStatsEl.textContent = `You conquered the Mirror Maze in ${elapsedTime.toFixed(1)}s.`;
+        btnNextLevel.textContent = "PLAY AGAIN";
+      }
       screenVictory.classList.remove("hidden");
     } else {
       audio.playJumpscare();
       damageFlashEl.style.opacity = "1";
-      gameoverStatsEl.textContent = `Shards collected: ${shardsCollected} / ${shards.length}`;
+      gameoverStatsEl.textContent = `${currentLevel.name} • Shards collected: ${shardsCollected} / ${shards.length}`;
       screenGameOver.classList.remove("hidden");
     }
   }
@@ -383,12 +600,8 @@
   // -----------------------------
   function moveWithCollisions(ent, dx, dy) {
     const r = ent.r;
-    // X axis
-    let nx = ent.x + dx;
-    if (!collidesWall(nx, ent.y, r)) ent.x = nx;
-    // Y axis
-    let ny = ent.y + dy;
-    if (!collidesWall(ent.x, ny, r)) ent.y = ny;
+    if (!collidesWall(ent.x + dx, ent.y, r)) ent.x += dx;
+    if (!collidesWall(ent.x, ent.y + dy, r)) ent.y += dy;
   }
 
   function collidesWall(cx, cy, r) {
@@ -398,7 +611,7 @@
     const maxY = Math.floor((cy + r) / TILE);
     for (let y = minY; y <= maxY; y++) {
       for (let x = minX; x <= maxX; x++) {
-        if (x === 20 && y === 13 && !exitOpen) return true; // Locked exit
+        if (x === 20 && y === 13 && !exitOpen) return true;
         if (!isWall(x, y)) continue;
         const rx = Math.max(x * TILE, Math.min(cx, (x + 1) * TILE));
         const ry = Math.max(y * TILE, Math.min(cy, (y + 1) * TILE));
@@ -446,12 +659,8 @@
     if (state !== "playing") return;
     elapsedTime += dt;
 
-    // Player aim
-    const worldMouseX = mouse.x + cam.x;
-    const worldMouseY = mouse.y + cam.y;
-    player.angle = Math.atan2(worldMouseY - player.y, worldMouseX - player.x);
+    player.angle = Math.atan2(mouse.y + cam.y - player.y, mouse.x + cam.x - player.x);
 
-    // Movement input
     let ix = 0;
     let iy = 0;
     if (keys["w"] || keys["arrowup"]) iy -= 1;
@@ -477,20 +686,17 @@
       }
     }
 
-    // Stamina
     if (player.sprinting) {
       player.stamina = Math.max(0, player.stamina - 28 * dt);
     } else {
       player.stamina = Math.min(100, player.stamina + (player.moving ? 11 : 22) * dt);
     }
 
-    // Delayed trail for eerie mirror reflection
     player.trail.push({ x: player.x, y: player.y, angle: player.angle });
     if (player.trail.length > 18) player.trail.shift();
 
-    // Battery & subtle flicker
     if (player.flashlightOn) {
-      player.battery = Math.max(0, player.battery - 2.6 * dt);
+      player.battery = Math.max(0, player.battery - currentLevel.batteryDrain * dt);
       if (player.battery <= 0) {
         player.flashlightOn = false;
         audio.playClick();
@@ -499,20 +705,16 @@
       player.battery = Math.min(100, player.battery + 6.5 * dt);
     }
 
-    // Collect shards
     for (const s of shards) {
       if (!s.collected && Math.hypot(player.x - s.x, player.y - s.y) < player.r + 18) {
         s.collected = true;
         shardsCollected++;
         audio.playShard();
         shakeMag = Math.max(shakeMag, 4);
-        if (shardsCollected >= shards.length) {
-          exitOpen = true;
-        }
+        if (shardsCollected >= shards.length) exitOpen = true;
       }
     }
 
-    // Exit check
     if (exitOpen && Math.hypot(player.x - exitPos.x, player.y - exitPos.y) < 32) {
       endGame(true);
       return;
@@ -538,28 +740,26 @@
     let tx = enemy.targetX;
     let ty = enemy.targetY;
     if (enemy.state === "patrol") {
-      const pt = PATROL_POINTS[enemy.patrolIdx];
+      const pt = currentLevel.patrol[enemy.patrolIdx];
       tx = pt[0] * TILE + TILE / 2;
       ty = pt[1] * TILE + TILE / 2;
       if (Math.hypot(tx - enemy.x, ty - enemy.y) < 28) {
-        enemy.patrolIdx = (enemy.patrolIdx + 1) % PATROL_POINTS.length;
+        enemy.patrolIdx = (enemy.patrolIdx + 1) % currentLevel.patrol.length;
       }
     }
 
     const dirAngle = Math.atan2(ty - enemy.y, tx - enemy.x);
     enemy.angle = dirAngle;
-    const eSpd = enemy.state === "chase" ? enemy.chaseSpeed : enemy.speed;
+    const eSpd = enemy.state === "chase" ? currentLevel.enemyChaseSpeed : currentLevel.enemySpeed;
     const ex = Math.cos(dirAngle) * eSpd * dt;
     const ey = Math.sin(dirAngle) * eSpd * dt;
     const prevX = enemy.x;
     const prevY = enemy.y;
     moveWithCollisions(enemy, ex, ey);
-    // Simple wall-slide nudge if stuck
     if (Math.hypot(enemy.x - prevX, enemy.y - prevY) < eSpd * dt * 0.2) {
       moveWithCollisions(enemy, -Math.sin(dirAngle) * eSpd * dt * 0.8, Math.cos(dirAngle) * eSpd * dt * 0.8);
     }
 
-    // Proximity horror effects
     const proximity = Math.max(0, 1 - distToPlayer / 320);
     if (proximity > 0.08) {
       audio.heartbeatTimer -= dt;
@@ -573,7 +773,6 @@
       damageFlashEl.style.opacity = "0";
     }
 
-    // Flicker light when stalker is close or battery low
     flickerTimer -= dt;
     if (flickerTimer <= 0) {
       if (proximity > 0.45 && Math.random() < 0.35) {
@@ -588,13 +787,11 @@
       }
     }
 
-    // Catch check
     if (distToPlayer < player.r + enemy.r - 3) {
       endGame(false);
       return;
     }
 
-    // Camera follow with subtle shake
     shakeMag = Math.max(0, shakeMag - 12 * dt);
     const sx = (Math.random() - 0.5) * shakeMag * 2;
     const sy = (Math.random() - 0.5) * shakeMag * 2;
@@ -605,6 +802,7 @@
   }
 
   function updateHUD() {
+    hudLevelEl.textContent = `LEVEL ${currentLevelIdx + 1} • ${currentLevel.name}`;
     hudShardsEl.textContent = `${shardsCollected} / ${shards.length}`;
     barBatteryEl.style.width = `${player.battery}%`;
     barStaminaEl.style.width = `${player.stamina}%`;
@@ -616,7 +814,7 @@
       hudStatusEl.style.color = "#ff3b4e";
     } else {
       hudStatusEl.textContent = "FIND THE SHARDS";
-      hudStatusEl.style.color = "#e6eef2";
+      hudStatusEl.style.color = "#e8f1f5";
     }
   }
 
@@ -630,20 +828,17 @@
     ctx.save();
     ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
 
-    // Floor tiles
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
         const px = x * TILE;
         const py = y * TILE;
-        const checker = (x + y) % 2 === 0;
-        ctx.fillStyle = checker ? "#10161d" : "#0c1218";
+        ctx.fillStyle = (x + y) % 2 === 0 ? "#10161d" : "#0c1218";
         ctx.fillRect(px, py, TILE, TILE);
         ctx.strokeStyle = "rgba(130, 175, 200, 0.04)";
         ctx.strokeRect(px, py, TILE, TILE);
       }
     }
 
-    // Exit portal
     if (exitOpen) {
       const pulse = 0.7 + Math.sin(elapsedTime * 5) * 0.3;
       ctx.fillStyle = `rgba(124, 224, 255, ${0.35 * pulse})`;
@@ -659,10 +854,8 @@
       ctx.strokeRect(20 * TILE + 4, 13 * TILE + 4, TILE - 8, TILE - 8);
     }
 
-    // Mirror reflections (drawn before walls get clipped or lightly over nearby glass)
     renderReflections();
 
-    // Shards
     for (const s of shards) {
       if (s.collected) continue;
       const bob = Math.sin(elapsedTime * 3.2 + s.pulse) * 4;
@@ -682,7 +875,6 @@
       ctx.restore();
     }
 
-    // Walls
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
         const t = getTile(x, y);
@@ -690,7 +882,6 @@
         const px = x * TILE;
         const py = y * TILE;
         if (t === "2") {
-          // Mirror wall
           const grad = ctx.createLinearGradient(px, py, px + TILE, py + TILE);
           grad.addColorStop(0, "#1c2c38");
           grad.addColorStop(0.45, "#426a82");
@@ -702,7 +893,6 @@
           ctx.lineWidth = 2;
           ctx.strokeRect(px + 1, py + 1, TILE - 2, TILE - 2);
         } else {
-          // Solid dark wall
           ctx.fillStyle = "#0a0d11";
           ctx.fillRect(px, py, TILE, TILE);
           ctx.strokeStyle = "rgba(80, 100, 120, 0.2)";
@@ -712,21 +902,12 @@
       }
     }
 
-    // Entity (Stalker)
     renderEnemy();
-
-    // Player
     renderPlayer();
-
     ctx.restore();
 
-    // Dynamic lighting & flashlight mask
     renderLighting();
-
-    // Subtle compass arrow toward exit once unlocked
-    if (exitOpen && state === "playing") {
-      renderExitCompass();
-    }
+    if (exitOpen && state === "playing") renderExitCompass();
   }
 
   function renderPlayer() {
@@ -737,7 +918,6 @@
     ctx.beginPath();
     ctx.arc(0, 0, player.r, 0, Math.PI * 2);
     ctx.fill();
-    // Flashlight barrel
     ctx.fillStyle = "#556878";
     ctx.fillRect(8, -4, 10, 8);
     ctx.restore();
@@ -754,8 +934,6 @@
     ctx.beginPath();
     ctx.arc(0, 0, enemy.r, 0, Math.PI * 2);
     ctx.fill();
-
-    // Glowing eyes
     ctx.fillStyle = dist < 240 ? "#ff2a44" : "#ff6b7a";
     ctx.beginPath();
     ctx.arc(7, -5, 3, 0, Math.PI * 2);
@@ -776,11 +954,9 @@
 
       let rx = ghost.x;
       let ry = ghost.y;
-      if (seg.nx !== 0) {
-        rx = seg.x1 + (seg.x1 - ghost.x);
-      } else {
-        ry = seg.y1 + (seg.y1 - ghost.y);
-      }
+      if (seg.nx !== 0) rx = seg.x1 + (seg.x1 - ghost.x);
+      else ry = seg.y1 + (seg.y1 - ghost.y);
+
       ctx.save();
       ctx.globalAlpha = Math.max(0.08, (1 - d / 140) * 0.45);
       ctx.fillStyle = "#8fdcff";
@@ -801,7 +977,6 @@
 
     lightCtx.globalCompositeOperation = "destination-out";
 
-    // Soft personal aura
     const aura = lightCtx.createRadialGradient(px, py, 8, px, py, 88);
     aura.addColorStop(0, "rgba(0,0,0,0.92)");
     aura.addColorStop(1, "rgba(0,0,0,0)");
@@ -810,7 +985,6 @@
     lightCtx.arc(px, py, 88, 0, Math.PI * 2);
     lightCtx.fill();
 
-    // Raycasted flashlight cone
     if (player.flashlightOn && player.battery > 0) {
       const fov = 0.72;
       const rays = 64;
@@ -867,6 +1041,6 @@
     requestAnimationFrame(loop);
   }
 
-  resetGame();
+  loadLevel(0);
   requestAnimationFrame(loop);
 })();
