@@ -529,7 +529,15 @@
       audio.playClick();
     }
 
-    if (state === "playing" && (k === "e" || k === "enter") && nearbyMirror && !nearbyMirror.used) {
+    if (state === "playing" && k === "a" && nearbyMirror && !nearbyMirror.used) {
+      rotateMirror(nearbyMirror, -Math.PI / 4);
+    }
+
+    if (state === "playing" && k === "e" && nearbyMirror && !nearbyMirror.used) {
+      rotateMirror(nearbyMirror, Math.PI / 4);
+    }
+
+    if (state === "playing" && k === "enter" && nearbyMirror && !nearbyMirror.used) {
       activateMirror(nearbyMirror);
       return;
     }
@@ -661,6 +669,7 @@
       id: i,
       x: tx * TILE + TILE / 2,
       y: ty * TILE + TILE / 2,
+      angle: 0,
       used: false,
       pulse: i * 0.9,
     }));
@@ -1004,6 +1013,14 @@
     audio.playClick();
   }
 
+  function rotateMirror(mirror, deltaAngle) {
+    mirror.angle = (mirror.angle + deltaAngle) % (Math.PI * 2);
+    const deg = Math.round((((mirror.angle * 180) / Math.PI) % 360 + 360) % 360);
+    statusMessage = `MIRROR ROTATED • ${deg}°`;
+    statusMessageTimer = 1.4;
+    audio.playClick();
+  }
+
   function activateMirror(mirror) {
     mirror.used = true;
     player.battery = Math.min(100, player.battery + 28);
@@ -1183,13 +1200,17 @@
       ctx.save();
       ctx.translate(m.x, m.y);
 
+      // Rotate mirror frame & glass to its current angle
+      ctx.save();
+      ctx.rotate(m.angle);
+
       ctx.fillStyle = m.used ? "#1a2229" : "#223444";
       ctx.strokeStyle = m.used ? "rgba(120,145,160,0.4)" : `rgba(140, 228, 255, ${0.7 * pulse})`;
       ctx.lineWidth = 2;
-      ctx.fillRect(-13, -18, 26, 36);
-      ctx.strokeRect(-13, -18, 26, 36);
+      ctx.fillRect(-16, -6, 32, 12);
+      ctx.strokeRect(-16, -6, 32, 12);
 
-      const glassGrad = ctx.createLinearGradient(-10, -15, 10, 15);
+      const glassGrad = ctx.createLinearGradient(-13, 0, 13, 0);
       if (m.used) {
         glassGrad.addColorStop(0, "#10161c");
         glassGrad.addColorStop(1, "#1c2630");
@@ -1199,10 +1220,32 @@
         glassGrad.addColorStop(1, "#163042");
       }
       ctx.fillStyle = glassGrad;
-      ctx.fillRect(-9, -14, 18, 28);
+      ctx.fillRect(-13, -3, 26, 6);
+
+      // Reflection direction ray / arrow from the mirror normal
+      if (!m.used) {
+        ctx.strokeStyle = nearbyMirror === m ? "rgba(255, 224, 130, 0.85)" : "rgba(124, 224, 255, 0.55)";
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.lineTo(0, -48);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Arrowhead
+        ctx.fillStyle = nearbyMirror === m ? "#ffe082" : "#7ce0ff";
+        ctx.beginPath();
+        ctx.moveTo(0, -54);
+        ctx.lineTo(-4, -45);
+        ctx.lineTo(4, -45);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
 
       if (!m.used && nearbyMirror === m && state === "playing") {
-        // Clear pulsing selection ring & corner brackets
+        // Clear pulsing selection ring
         const glow = 0.75 + Math.sin(elapsedTime * 8) * 0.25;
         ctx.strokeStyle = `rgba(255, 224, 130, ${glow})`;
         ctx.lineWidth = 2.5;
@@ -1210,18 +1253,16 @@
         ctx.arc(0, 0, 26 + Math.sin(elapsedTime * 6) * 2, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.strokeRect(-17, -22, 34, 44);
-
         ctx.fillStyle = "rgba(6, 12, 18, 0.92)";
         ctx.strokeStyle = "#ffe082";
         ctx.lineWidth = 1.2;
-        ctx.fillRect(-52, -44, 104, 17);
-        ctx.strokeRect(-52, -44, 104, 17);
+        ctx.fillRect(-66, -46, 132, 17);
+        ctx.strokeRect(-66, -46, 132, 17);
         ctx.fillStyle = "#ffe8a3";
         ctx.font = "bold 9px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText("[CLICK / E] INSPECT", 0, -35.5);
+        ctx.fillText("[A/E] ROTATE • [CLICK]", 0, -37.5);
       }
 
       ctx.restore();
