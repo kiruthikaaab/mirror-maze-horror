@@ -425,6 +425,7 @@
 
   let shards = [];
   let shardsCollected = 0;
+  let entities = [];
   let interactiveMirrors = [];
   let nearbyMirror = null;
   let revealEnemyTimer = 0;
@@ -656,6 +657,26 @@
     enemy.state = "patrol";
     enemy.alertTimer = 0;
     enemy.patrolIdx = 0;
+
+    // Spawn multiple approaching horror entities inside playable maze corridors
+    const spawnList = [
+      currentLevel.enemyStart,
+      ...(currentLevelIdx >= 1 ? [[18, 11], [3, 11]] : [[10, 11]]),
+      ...(currentLevelIdx >= 2 ? [[15, 5]] : []),
+    ];
+    entities = spawnList.map(([tx, ty], i) => ({
+      id: i,
+      x: tx * TILE + TILE / 2,
+      y: ty * TILE + TILE / 2,
+      r: 15,
+      angle: 0,
+      state: "patrol",
+      alertTimer: 0,
+      targetX: tx * TILE + TILE / 2,
+      targetY: ty * TILE + TILE / 2,
+      patrolIdx: i % currentLevel.patrol.length,
+      phase: i * 1.7,
+    }));
 
     shards = currentLevel.shards.map(([tx, ty], i) => ({
       id: i,
@@ -901,47 +922,66 @@
       return;
     }
 
-    // Enemy AI
-    const distToPlayer = Math.hypot(player.x - enemy.x, player.y - enemy.y);
-    const seesPlayer =
-      distToPlayer < (player.flashlightOn ? 380 : 210) &&
-      hasLineOfSight(enemy.x, enemy.y, player.x, player.y);
-    const hearsPlayer = player.sprinting && distToPlayer < 260;
+    // Approaching Horror Entities AI & Collision
+    let closestDist = Infinity;
+    let anyChasing = false;
+    for (const ent of entities) {
+      const dist = Math.hypot(player.x - ent.x, player.y - ent.y);
+      if (dist < closestDist) closestDist = dist;
 
-    if (seesPlayer || hearsPlayer) {
-      enemy.state = "chase";
-      enemy.alertTimer = 3.2;
-      enemy.targetX = player.x;
-      enemy.targetY = player.y;
-    } else if (enemy.alertTimer > 0) {
-      enemy.alertTimer -= dt;
-      if (enemy.alertTimer <= 0) enemy.state = "patrol";
-    }
+      const sees =
+        dist < (player.flashlightOn ? 380 : 210) &&
+        hasLineOfSight(ent.x, ent.y, player.x, player.y);
+      const hears = player.sprinting && dist < 270;
 
-    let tx = enemy.targetX;
-    let ty = enemy.targetY;
-    if (enemy.state === "patrol") {
-      const pt = currentLevel.patrol[enemy.patrolIdx];
-      tx = pt[0] * TILE + TILE / 2;
-      ty = pt[1] * TILE + TILE / 2;
-      if (Math.hypot(tx - enemy.x, ty - enemy.y) < 28) {
-        enemy.patrolIdx = (enemy.patrolIdx + 1) % currentLevel.patrol.length;
+      if (sees || hears) {
+        ent.state = "chase";
+        ent.alertTimer = 3.2;
+        ent.targetX = player.x;
+        ent.targetY = player.y;
+        anyChasing = true;
+      } else if (ent.alertTimer > 0) {
+        ent.alertTimer -= dt;
+        if (ent.alertTimer <= 0) ent.state = "patrol";
+        else anyChasing = true;
+      }
+
+      let tx = ent.targetX;
+      let ty = ent.targetY;
+      if (ent.state === "patrol") {
+        const pt = currentLevel.patrol[ent.patrolIdx];
+        tx = pt[0] * TILE + TILE / 2;
+        ty = pt[1] * TILE + TILE / 2;
+        if (Math.hypot(tx - ent.x, ty - ent.y) < 28) {
+          ent.patrolIdx = (ent.patrolIdx + 1) % currentLevel.patrol.length;
+        }
+      }
+
+      const dirAngle = Math.atan2(ty - ent.y, tx - ent.x);
+      ent.angle = dirAngle;
+      const eSpd = ent.state === "chase" ? currentLevel.enemyChaseSpeed : currentLevel.enemySpeed;
+      const prevX = ent.x;
+      const prevY = ent.y;
+      moveWithCollisions(ent, Math.cos(dirAngle) * eSpd * dt, Math.sin(dirAngle) * eSpd * dt);
+      if (Math.hypot(ent.x - prevX, ent.y - prevY) < eSpd * dt * 0.2) {
+        moveWithCollisions(ent, -Math.sin(dirAngle) * eSpd * dt * 0.8, Math.cos(dirAngle) * eSpd * dt * 0.8);
+      }
+
+      // Collision check with player
+      if (dist < player.r + ent.r - 3) {
+        endGame(false);
+        return;
       }
     }
 
-    const dirAngle = Math.atan2(ty - enemy.y, tx - enemy.x);
-    enemy.angle = dirAngle;
-    const eSpd = enemy.state === "chase" ? currentLevel.enemyChaseSpeed : currentLevel.enemySpeed;
-    const ex = Math.cos(dirAngle) * eSpd * dt;
-    const ey = Math.sin(dirAngle) * eSpd * dt;
-    const prevX = enemy.x;
-    const prevY = enemy.y;
-    moveWithCollisions(enemy, ex, ey);
-    if (Math.hypot(enemy.x - prevX, enemy.y - prevY) < eSpd * dt * 0.2) {
-      moveWithCollisions(enemy, -Math.sin(dirAngle) * eSpd * dt * 0.8, Math.cos(dirAngle) * eSpd * dt * 0.8);
+    // Keep legacy enemy reference synced to closest entity
+    enemy.state = anyChasing ? "chase" : "patrol";
+    if (entities[0]) {
+      enemy.x = entities[0].x;
+      enemy.y = entities[0].y;
     }
 
-    const proximity = Math.max(0, 1 - distToPlayer / 320);
+    const proximity = Math.max(0, 1 - closestDist / 320);
     if (proximity > 0.08) {
       audio.heartbeatTimer -= dt;
       if (audio.heartbeatTimer <= 0) {
@@ -966,11 +1006,6 @@
         flickerAmount = 1;
         flickerTimer = 0.12;
       }
-    }
-
-    if (distToPlayer < player.r + enemy.r - 3) {
-      endGame(false);
-      return;
     }
 
     // Atmospheric lightning flashes
@@ -1290,22 +1325,42 @@
   }
 
   function renderEnemy() {
-    const dist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
-    ctx.save();
-    ctx.translate(enemy.x, enemy.y);
-    ctx.rotate(enemy.angle);
-    ctx.fillStyle = "rgba(15, 5, 10, 0.92)";
-    ctx.shadowColor = "#ff2a44";
-    ctx.shadowBlur = enemy.state === "chase" ? 20 : 10;
-    ctx.beginPath();
-    ctx.arc(0, 0, enemy.r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = dist < 240 ? "#ff2a44" : "#ff6b7a";
-    ctx.beginPath();
-    ctx.arc(7, -5, 3, 0, Math.PI * 2);
-    ctx.arc(7, 5, 3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    for (const ent of entities) {
+      const sway = Math.sin(elapsedTime * 5 + ent.phase) * 3;
+      const dist = Math.hypot(player.x - ent.x, player.y - ent.y);
+      ctx.save();
+      ctx.translate(ent.x, ent.y + sway * 0.3);
+      ctx.rotate(ent.angle);
+
+      // Eerie crimson aura
+      ctx.shadowColor = "#ff243c";
+      ctx.shadowBlur = ent.state === "chase" ? 22 : 12;
+
+      // Flowing tattered wraith cloak / tendrils
+      ctx.fillStyle = "rgba(18, 6, 12, 0.94)";
+      ctx.beginPath();
+      ctx.arc(0, 0, ent.r, -Math.PI * 0.65, Math.PI * 0.65);
+      ctx.lineTo(-ent.r - 9, 8 + sway);
+      ctx.lineTo(-ent.r - 3, 0);
+      ctx.lineTo(-ent.r - 10, -8 - sway);
+      ctx.closePath();
+      ctx.fill();
+
+      // Pale ghostly face mask
+      ctx.fillStyle = ent.state === "chase" ? "#f2d8dc" : "#c7b8be";
+      ctx.beginPath();
+      ctx.ellipse(4, 0, 7, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Glowing eyes
+      ctx.fillStyle = dist < 220 || ent.state === "chase" ? "#ff1f38" : "#ff6b7a";
+      ctx.beginPath();
+      ctx.arc(7, -3.5, 2.3, 0, Math.PI * 2);
+      ctx.arc(7, 3.5, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
   }
 
   function renderReflections() {
