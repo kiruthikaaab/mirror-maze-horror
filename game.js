@@ -323,6 +323,63 @@
         "111111111111111111111",
       ],
     },
+    {
+      name: "SHATTERED VOID",
+      enemyCount: 4,
+      enemySpeed: 112,
+      enemyChaseSpeed: 170,
+      batteryDrain: 3.6,
+      playerStart: [1, 7],
+      enemyStart: [12, 3],
+      hazards: [
+        [4, 3],
+        [16, 3],
+        [10, 7],
+        [4, 11],
+        [16, 11],
+        [12, 11],
+      ],
+      shards: [
+        [1, 1],
+        [19, 1],
+        [10, 1],
+        [1, 13],
+        [10, 13],
+        [19, 11],
+      ],
+      mirrors: [
+        [5, 3],
+        [15, 3],
+        [7, 7],
+        [13, 7],
+        [5, 11],
+        [15, 11],
+      ],
+      patrol: [
+        [1, 1],
+        [19, 1],
+        [19, 13],
+        [1, 13],
+        [10, 7],
+      ],
+      map: [
+        "111111111111111111111",
+        "100000200000002000001",
+        "102200201202102002201",
+        "100000000000000000001",
+        "121022102202201220121",
+        "100000200000002000001",
+        "101210002101200012101",
+        "100000000000000000001",
+        "101210202202202012101",
+        "100000000000000000001",
+        "121022101202101220121",
+        "100000000000000000001",
+        "102202202101202202201",
+        "10000000000000000000E",
+        "111111111111111111111",
+      ],
+    },
   ];
 
   let currentLevelIdx = 0;
@@ -666,7 +723,7 @@
     elapsedTime = 0;
     shakeMag = 0;
     shardsCollected = 0;
-    exitOpen = Boolean(currentLevel.isTutorial || currentLevel.isDualTarget); // Level 1 & 2 exits are always active & reachable
+    exitOpen = true; // Exit is always visible, active & reachable
     exitPos = { x: 20 * TILE + TILE / 2, y: 13 * TILE + TILE / 2 };
 
     player.x = currentLevel.playerStart[0] * TILE + TILE / 2;
