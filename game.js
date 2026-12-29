@@ -642,7 +642,7 @@
     elapsedTime = 0;
     shakeMag = 0;
     shardsCollected = 0;
-    exitOpen = false;
+    exitOpen = Boolean(currentLevel.isTutorial); // Level 1 exit is always active & reachable
     exitPos = { x: 20 * TILE + TILE / 2, y: 13 * TILE + TILE / 2 };
 
     player.x = currentLevel.playerStart[0] * TILE + TILE / 2;
@@ -1183,11 +1183,20 @@
 
     if (exitOpen) {
       const pulse = 0.7 + Math.sin(elapsedTime * 5) * 0.3;
-      ctx.fillStyle = `rgba(124, 224, 255, ${0.35 * pulse})`;
+      ctx.save();
+      ctx.fillStyle = `rgba(124, 224, 255, ${0.42 * pulse})`;
+      ctx.shadowColor = "#7ce0ff";
+      ctx.shadowBlur = 22;
       ctx.fillRect(20 * TILE, 13 * TILE, TILE, TILE);
-      ctx.strokeStyle = "#7ce0ff";
+      ctx.strokeStyle = "#bdf4ff";
       ctx.lineWidth = 3;
       ctx.strokeRect(20 * TILE + 2, 13 * TILE + 2, TILE - 4, TILE - 4);
+      ctx.fillStyle = "#e8fbff";
+      ctx.font = "bold 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("EXIT", 20 * TILE + TILE / 2, 13 * TILE + TILE / 2);
+      ctx.restore();
     } else {
       ctx.fillStyle = "#1b1416";
       ctx.fillRect(20 * TILE, 13 * TILE, TILE, TILE);
