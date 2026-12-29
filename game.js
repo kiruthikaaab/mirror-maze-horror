@@ -1279,6 +1279,51 @@
       }
       ctx.restore();
 
+      // Live Mirror Reflection Mechanic: show approaching entities reflected across this mirror's rotated plane
+      if (!m.used) {
+        const nx = Math.sin(m.angle);
+        const ny = -Math.cos(m.angle);
+        for (const ent of entities) {
+          const dx = ent.x - m.x;
+          const dy = ent.y - m.y;
+          const dot = dx * nx + dy * ny; // distance in front of the mirror face
+          if (dot <= 0 || dot > 340) continue;
+
+          // Reflected position across the mirror plane (world coordinates relative to mirror center)
+          const rx = dx - 2 * dot * nx;
+          const ry = dy - 2 * dot * ny;
+          const alpha = Math.max(0.2, (1 - dot / 340) * 0.85);
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          // Dashed reflection sightline from mirror to reflected entity image
+          ctx.strokeStyle = "rgba(255, 70, 90, 0.35)";
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([3, 4]);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(rx, ry);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Ghostly reflected entity silhouette
+          ctx.fillStyle = "rgba(255, 45, 70, 0.48)";
+          ctx.shadowColor = "#ff2a44";
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.arc(rx, ry, ent.r * 0.88, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Bright reflected eyes
+          ctx.fillStyle = "#ffdfe4";
+          ctx.beginPath();
+          ctx.arc(rx - 3.5, ry - 2, 1.8, 0, Math.PI * 2);
+          ctx.arc(rx + 3.5, ry - 2, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
       if (!m.used && nearbyMirror === m && state === "playing") {
         // Clear pulsing selection ring
         const glow = 0.75 + Math.sin(elapsedTime * 8) * 0.25;
