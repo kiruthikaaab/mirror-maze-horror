@@ -265,11 +265,20 @@
     },
     {
       name: "INFINITE CORE",
-      enemySpeed: 102,
-      enemyChaseSpeed: 158,
+      enemyCount: 4,
+      enemySpeed: 104,
+      enemyChaseSpeed: 160,
       batteryDrain: 3.3,
       playerStart: [1, 7],
       enemyStart: [10, 7],
+      hazards: [
+        [3, 3],
+        [17, 3],
+        [10, 5],
+        [10, 11],
+        [3, 11],
+        [17, 11],
+      ],
       shards: [
         [1, 1],
         [19, 1],
@@ -281,8 +290,11 @@
       mirrors: [
         [5, 5],
         [15, 5],
+        [10, 3],
+        [10, 9],
         [5, 11],
         [15, 11],
+        [18, 7],
       ],
       patrol: [
         [1, 1],
