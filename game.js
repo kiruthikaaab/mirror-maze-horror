@@ -433,6 +433,7 @@
   let entities = [];
   let hazards = [];
   let targetsDetected = 0;
+  let detectionScore = 0;
   let interactiveMirrors = [];
   let nearbyMirror = null;
   let revealEnemyTimer = 0;
@@ -653,7 +654,7 @@
     elapsedTime = 0;
     shakeMag = 0;
     shardsCollected = 0;
-    exitOpen = Boolean(currentLevel.isTutorial); // Level 1 exit is always active & reachable
+    exitOpen = Boolean(currentLevel.isTutorial || currentLevel.isDualTarget); // Level 1 & 2 exits are always active & reachable
     exitPos = { x: 20 * TILE + TILE / 2, y: 13 * TILE + TILE / 2 };
 
     player.x = currentLevel.playerStart[0] * TILE + TILE / 2;
@@ -697,6 +698,7 @@
     }));
 
     targetsDetected = 0;
+    detectionScore = 0;
     hazards = (currentLevel.hazards || []).map(([tx, ty], i) => ({
       x: tx * TILE + TILE / 2,
       y: ty * TILE + TILE / 2,
@@ -751,12 +753,12 @@
       if (hasNext) {
         victoryEyebrowEl.textContent = `LEVEL ${currentLevelIdx + 1} CLEARED`;
         victoryTitleEl.textContent = "ESCAPED";
-        victoryStatsEl.textContent = `Finished ${currentLevel.name} in ${elapsedTime.toFixed(1)}s.`;
+        victoryStatsEl.textContent = `${currentLevel.name} • Time: ${elapsedTime.toFixed(1)}s | Targets Detected: ${targetsDetected}/${entities.length} | Score: ${detectionScore}`;
         btnNextLevel.textContent = "NEXT LEVEL";
       } else {
         victoryEyebrowEl.textContent = "ALL LEVELS CLEARED";
         victoryTitleEl.textContent = "SURVIVOR";
-        victoryStatsEl.textContent = `You conquered the Mirror Maze in ${elapsedTime.toFixed(1)}s.`;
+        victoryStatsEl.textContent = `Conquered Mirror Maze in ${elapsedTime.toFixed(1)}s | Score: ${detectionScore}`;
         btnNextLevel.textContent = "PLAY AGAIN";
       }
       screenVictory.classList.remove("hidden");
@@ -1112,26 +1114,21 @@
 
     if (found) {
       revealEnemyTimer = 3.5;
+      detectionScore += 100;
       player.battery = Math.min(100, player.battery + 20);
       lightningAlpha = Math.max(lightningAlpha, 0.45);
       shakeMag = Math.max(shakeMag, 3.5);
       if (currentLevel.isDualTarget && !found.detected) {
         found.detected = true;
         targetsDetected++;
-        if (targetsDetected >= entities.length) {
-          exitOpen = true;
-          statusMessage = "BOTH TARGETS LOCATED — EXIT UNLOCKED!";
-          statusMessageTimer = 3.6;
-        } else {
-          statusMessage = `TARGET LOCATED (${targetsDetected}/${entities.length}) — FIND THE OTHER!`;
-          statusMessageTimer = 2.8;
-        }
+        statusMessage = `TARGET LOCATED (${targetsDetected}/${entities.length}) • SCORE: ${detectionScore}`;
+        statusMessageTimer = 2.8;
       } else if (currentLevel.isTutorial && tutorialStep < 2) {
         tutorialStep = 2;
         statusMessage = "TUTORIAL COMPLETE! COLLECT SHARDS & EXIT";
         statusMessageTimer = 4.0;
       } else {
-        statusMessage = "ENTITY DETECTED! • +BATTERY";
+        statusMessage = `ENTITY DETECTED! • SCORE: ${detectionScore}`;
         statusMessageTimer = 2.6;
       }
       audio.playShard();
@@ -1170,13 +1167,16 @@
 
   function updateHUD() {
     hudLevelEl.textContent = `LEVEL ${currentLevelIdx + 1} • ${currentLevel.name}`;
-    hudShardsEl.textContent = `${shardsCollected} / ${shards.length}`;
+    hudShardsEl.textContent = `${shardsCollected} / ${shards.length} • ${detectionScore} PTS`;
     barBatteryEl.style.width = `${player.battery}%`;
     barStaminaEl.style.width = `${player.stamina}%`;
-    if (currentLevel.isDualTarget && !exitOpen) {
-      hudStatusEl.textContent = `TARGETS LOCATED: ${targetsDetected} / ${entities.length}`;
+    if (statusMessageTimer > 0) {
+      hudStatusEl.textContent = statusMessage;
+      hudStatusEl.style.color = "#7ce0ff";
+    } else if (currentLevel.isDualTarget) {
+      hudStatusEl.textContent = `DETECTED: ${targetsDetected}/${entities.length} • EXIT OPEN EAST`;
       hudStatusEl.style.color = "#ffe082";
-    } else if (statusMessageTimer > 0) {
+    } else if (currentLevel.isTutorial && tutorialStep === 0) {
       hudStatusEl.textContent = statusMessage;
       hudStatusEl.style.color = "#7ce0ff";
     } else if (currentLevel.isTutorial && tutorialStep === 0) {
