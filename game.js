@@ -335,6 +335,40 @@
   let shakeMag = 0;
   let flickerTimer = 0;
   let flickerAmount = 1;
+  let lightningAlpha = 0;
+  let lightningTimer = 5 + Math.random() * 6;
+  let viewScale = 1;
+  let viewOffsetX = 0;
+  let viewOffsetY = 0;
+
+  // Atmospheric dust motes
+  const dustMotes = Array.from({ length: 42 }, () => ({
+    x: Math.random() * (COLS * TILE),
+    y: Math.random() * (ROWS * TILE),
+    r: 1 + Math.random() * 1.8,
+    vx: (Math.random() - 0.5) * 12,
+    vy: -4 - Math.random() * 10,
+    a: 0.15 + Math.random() * 0.35,
+  }));
+
+  // Offscreen static grain pattern
+  const noiseCanvas = document.createElement("canvas");
+  noiseCanvas.width = 160;
+  noiseCanvas.height = 160;
+  const noiseCtx = noiseCanvas.getContext("2d");
+  function refreshNoise() {
+    const img = noiseCtx.createImageData(noiseCanvas.width, noiseCanvas.height);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = Math.random() * 255;
+      d[i] = v;
+      d[i + 1] = v;
+      d[i + 2] = v;
+      d[i + 3] = 20;
+    }
+    noiseCtx.putImageData(img, 0, 0);
+  }
+  refreshNoise();
 
   const keys = Object.create(null);
   const mouse = { x: 0, y: 0 };
@@ -415,13 +449,26 @@
   }
 
   // -----------------------------
-  // Resize Handling
+  // Resize Handling (fit entire maze inside browser)
   // -----------------------------
+  function computeViewport() {
+    const worldW = COLS * TILE;
+    const worldH = ROWS * TILE;
+    const padX = 28;
+    const padY = 128; // leave breathing room for top/bottom HUD
+    const sx = (canvas.width - padX * 2) / worldW;
+    const sy = (canvas.height - padY) / worldH;
+    viewScale = Math.max(0.35, Math.min(sx, sy));
+    viewOffsetX = (canvas.width - worldW * viewScale) * 0.5;
+    viewOffsetY = (canvas.height - worldH * viewScale) * 0.5;
+  }
+
   function resize() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
     lightCanvas.width = canvas.width;
     lightCanvas.height = canvas.height;
+    computeViewport();
   }
   window.addEventListener("resize", resize);
   resize();
@@ -659,7 +706,9 @@
     if (state !== "playing") return;
     elapsedTime += dt;
 
-    player.angle = Math.atan2(mouse.y + cam.y - player.y, mouse.x + cam.x - player.x);
+    const worldMouseX = (mouse.x - viewOffsetX) / viewScale;
+    const worldMouseY = (mouse.y - viewOffsetY) / viewScale;
+    player.angle = Math.atan2(worldMouseY - player.y, worldMouseX - player.x);
 
     let ix = 0;
     let iy = 0;
@@ -792,12 +841,33 @@
       return;
     }
 
-    shakeMag = Math.max(0, shakeMag - 12 * dt);
-    const sx = (Math.random() - 0.5) * shakeMag * 2;
-    const sy = (Math.random() - 0.5) * shakeMag * 2;
-    cam.x += (player.x - canvas.width / 2 - cam.x) * 0.14 + sx;
-    cam.y += (player.y - canvas.height / 2 - cam.y) * 0.14 + sy;
+    // Atmospheric lightning flashes
+    lightningTimer -= dt;
+    if (lightningTimer <= 0) {
+      lightningAlpha = 0.65 + Math.random() * 0.3;
+      lightningTimer = 7 + Math.random() * 9;
+      shakeMag = Math.max(shakeMag, 3.5);
+      audio.playTone(95, 0.45, "sawtooth", 0.06, 36);
+    }
+    if (lightningAlpha > 0) {
+      lightningAlpha = Math.max(0, lightningAlpha - dt * 1.45);
+    }
 
+    // Drift dust motes
+    const worldW = COLS * TILE;
+    const worldH = ROWS * TILE;
+    for (const m of dustMotes) {
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      if (m.y < 0) { m.y = worldH; m.x = Math.random() * worldW; }
+      if (m.x < 0) m.x = worldW;
+      if (m.x > worldW) m.x = 0;
+    }
+
+    // Subtle film static update
+    if (Math.random() < 0.35) refreshNoise();
+
+    shakeMag = Math.max(0, shakeMag - 12 * dt);
     updateHUD();
   }
 
@@ -822,19 +892,29 @@
   // Render Loop
   // -----------------------------
   function render() {
-    ctx.fillStyle = "#040608";
+    ctx.fillStyle = "#030508";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+    const sx = (Math.random() - 0.5) * shakeMag * 2;
+    const sy = (Math.random() - 0.5) * shakeMag * 2;
+
     ctx.save();
-    ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
+    ctx.translate(Math.round(viewOffsetX + sx), Math.round(viewOffsetY + sy));
+    ctx.scale(viewScale, viewScale);
+
+    // Subtle maze outer frame glow
+    ctx.strokeStyle = "rgba(124, 224, 255, 0.14)";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(-2, -2, COLS * TILE + 4, ROWS * TILE + 4);
 
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
         const px = x * TILE;
         const py = y * TILE;
-        ctx.fillStyle = (x + y) % 2 === 0 ? "#10161d" : "#0c1218";
+        ctx.fillStyle = (x + y) % 2 === 0 ? "#10161d" : "#0b1117";
         ctx.fillRect(px, py, TILE, TILE);
-        ctx.strokeStyle = "rgba(130, 175, 200, 0.04)";
+        ctx.strokeStyle = "rgba(130, 175, 200, 0.05)";
+        ctx.lineWidth = 1;
         ctx.strokeRect(px, py, TILE, TILE);
       }
     }
@@ -893,13 +973,23 @@
           ctx.lineWidth = 2;
           ctx.strokeRect(px + 1, py + 1, TILE - 2, TILE - 2);
         } else {
-          ctx.fillStyle = "#0a0d11";
+          ctx.fillStyle = "#0a0d12";
           ctx.fillRect(px, py, TILE, TILE);
-          ctx.strokeStyle = "rgba(80, 100, 120, 0.2)";
+          ctx.fillStyle = "#121821";
+          ctx.fillRect(px + 4, py + 4, TILE - 8, TILE - 8);
+          ctx.strokeStyle = "rgba(95, 120, 145, 0.22)";
           ctx.lineWidth = 1;
           ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
         }
       }
+    }
+
+    // Floating atmospheric dust motes
+    for (const m of dustMotes) {
+      ctx.fillStyle = `rgba(190, 225, 240, ${m.a})`;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     renderEnemy();
@@ -907,6 +997,20 @@
     ctx.restore();
 
     renderLighting();
+
+    // Lightning flash overlay
+    if (lightningAlpha > 0) {
+      ctx.fillStyle = `rgba(185, 220, 255, ${lightningAlpha * 0.28})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    // Subtle film static grain
+    const pat = ctx.createPattern(noiseCanvas, "repeat");
+    if (pat) {
+      ctx.fillStyle = pat;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
     if (exitOpen && state === "playing") renderExitCompass();
   }
 
@@ -969,20 +1073,23 @@
 
   function renderLighting() {
     lightCtx.globalCompositeOperation = "source-over";
-    lightCtx.fillStyle = "rgba(2, 4, 7, 0.95)";
+    // Slightly brighten darkness during atmospheric lightning flashes
+    const darkness = Math.max(0.32, 0.92 - lightningAlpha * 0.65);
+    lightCtx.fillStyle = `rgba(2, 4, 8, ${darkness})`;
     lightCtx.fillRect(0, 0, lightCanvas.width, lightCanvas.height);
 
-    const px = player.x - cam.x;
-    const py = player.y - cam.y;
+    const px = viewOffsetX + player.x * viewScale;
+    const py = viewOffsetY + player.y * viewScale;
 
     lightCtx.globalCompositeOperation = "destination-out";
 
-    const aura = lightCtx.createRadialGradient(px, py, 8, px, py, 88);
-    aura.addColorStop(0, "rgba(0,0,0,0.92)");
+    const auraR = 96 * viewScale;
+    const aura = lightCtx.createRadialGradient(px, py, 8 * viewScale, px, py, auraR);
+    aura.addColorStop(0, "rgba(0,0,0,0.94)");
     aura.addColorStop(1, "rgba(0,0,0,0)");
     lightCtx.fillStyle = aura;
     lightCtx.beginPath();
-    lightCtx.arc(px, py, 88, 0, Math.PI * 2);
+    lightCtx.arc(px, py, auraR, 0, Math.PI * 2);
     lightCtx.fill();
 
     if (player.flashlightOn && player.battery > 0) {
@@ -995,11 +1102,11 @@
       for (let i = 0; i <= rays; i++) {
         const a = player.angle - fov / 2 + (fov * i) / rays;
         const hit = castRay(player.x, player.y, a, maxDist);
-        lightCtx.lineTo(hit.x - cam.x, hit.y - cam.y);
+        lightCtx.lineTo(viewOffsetX + hit.x * viewScale, viewOffsetY + hit.y * viewScale);
       }
       lightCtx.closePath();
 
-      const cone = lightCtx.createRadialGradient(px, py, 16, px, py, maxDist);
+      const cone = lightCtx.createRadialGradient(px, py, 16 * viewScale, px, py, maxDist * viewScale);
       cone.addColorStop(0, "rgba(0,0,0,1)");
       cone.addColorStop(0.75, "rgba(0,0,0,0.85)");
       cone.addColorStop(1, "rgba(0,0,0,0)");
