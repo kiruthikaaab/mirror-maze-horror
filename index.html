@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MIRROR MAZE HORROR</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" aria-label="Mirror Maze Horror Game Canvas"></canvas>
+
+    <!-- Atmospheric overlays -->
+    <div id="vignette" aria-hidden="true"></div>
+    <div id="scanlines" aria-hidden="true"></div>
+    <div id="damage-flash" aria-hidden="true"></div>
+
+    <!-- Minimal HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-group">
+          <div class="hud-label">SHARDS</div>
+          <div class="hud-value" id="hud-shards">0 / 5</div>
+        </div>
+
+        <div class="hud-group hud-center">
+          <div class="hud-status" id="hud-status">FIND THE SHARDS</div>
+        </div>
+
+        <div class="hud-group hud-right">
+          <div class="meter-row">
+            <span class="hud-label">LIGHT</span>
+            <div class="meter"><div id="bar-battery" class="meter-fill battery"></div></div>
+          </div>
+          <div class="meter-row">
+            <span class="hud-label">STAMINA</span>
+            <div class="meter"><div id="bar-stamina" class="meter-fill stamina"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <span class="hint">WASD / Arrows: Move</span>
+        <span class="hint">Mouse: Aim</span>
+        <span class="hint">Shift: Sprint</span>
+        <span class="hint">F: Flashlight</span>
+        <button id="btn-mute" class="icon-btn" type="button" title="Toggle Audio (M)">🔊</button>
+      </div>
+    </div>
+
+    <!-- Title Screen -->
+    <div id="screen-title" class="overlay">
+      <div class="panel">
+        <p class="eyebrow">DON'T TRUST YOUR REFLECTION</p>
+        <h1 class="title">MIRROR MAZE<br /><span>HORROR</span></h1>
+        <p class="desc">
+          You are trapped in an abandoned carnival mirror maze.<br />
+          Collect all <strong>5 Mirror Shards</strong> to unlock the exit.<br />
+          Watch the glass—something stalks you from the other side.
+        </p>
+        <button id="btn-start" class="btn-primary" type="button">ENTER THE MAZE</button>
+        <div class="controls-grid">
+          <div><kbd>WASD</kbd> Move</div>
+          <div><kbd>MOUSE</kbd> Aim</div>
+          <div><kbd>SHIFT</kbd> Sprint</div>
+          <div><kbd>F</kbd> Flashlight</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="screen-gameover" class="overlay hidden">
+      <div class="panel danger">
+        <p class="eyebrow">YOUR REFLECTION CAUGHT UP</p>
+        <h2 class="title-sm">SHATTERED</h2>
+        <p class="desc" id="gameover-stats">Shards collected: 0 / 5</p>
+        <button id="btn-retry" class="btn-primary" type="button">TRY AGAIN</button>
+      </div>
+    </div>
+
+    <!-- Victory Screen -->
+    <div id="screen-victory" class="overlay hidden">
+      <div class="panel victory">
+        <p class="eyebrow">THE GLASS BREAKS</p>
+        <h2 class="title-sm">ESCAPED</h2>
+        <p class="desc" id="victory-stats">You escaped the mirror maze.</p>
+        <button id="btn-play-again" class="btn-primary" type="button">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
