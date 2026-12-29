@@ -376,10 +376,14 @@
   const player = {
     x: 0,
     y: 0,
+    vx: 0,
+    vy: 0,
     r: 14,
     angle: 0,
-    speed: 148,
-    sprintSpeed: 234,
+    speed: 158,
+    sprintSpeed: 242,
+    accel: 1400,
+    friction: 11,
     stamina: 100,
     battery: 100,
     flashlightOn: true,
@@ -581,6 +585,8 @@
 
     player.x = currentLevel.playerStart[0] * TILE + TILE / 2;
     player.y = currentLevel.playerStart[1] * TILE + TILE / 2;
+    player.vx = 0;
+    player.vy = 0;
     player.angle = 0;
     player.stamina = 100;
     player.battery = 100;
@@ -647,8 +653,26 @@
   // -----------------------------
   function moveWithCollisions(ent, dx, dy) {
     const r = ent.r;
-    if (!collidesWall(ent.x + dx, ent.y, r)) ent.x += dx;
-    if (!collidesWall(ent.x, ent.y + dy, r)) ent.y += dy;
+    // Sub-step to prevent tunneling on fast movement or low framerate
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 6));
+    const sx = dx / steps;
+    const sy = dy / steps;
+
+    for (let i = 0; i < steps; i++) {
+      if (!collidesWall(ent.x + sx, ent.y, r)) ent.x += sx;
+      else if ("vx" in ent) ent.vx = 0;
+
+      if (!collidesWall(ent.x, ent.y + sy, r)) ent.y += sy;
+      else if ("vy" in ent) ent.vy = 0;
+    }
+
+    // Strictly clamp inside playable maze bounds (except the unlocked east exit)
+    const minX = TILE + r;
+    const maxX = exitOpen && Math.abs(ent.y - exitPos.y) < TILE * 0.45 ? COLS * TILE - r : (COLS - 1) * TILE - r;
+    const minY = TILE + r;
+    const maxY = (ROWS - 1) * TILE - r;
+    ent.x = Math.max(minX, Math.min(maxX, ent.x));
+    ent.y = Math.max(minY, Math.min(maxY, ent.y));
   }
 
   function collidesWall(cx, cy, r) {
@@ -725,14 +749,27 @@
       const len = Math.hypot(ix, iy);
       ix /= len;
       iy /= len;
-      const spd = wantsSprint ? player.sprintSpeed : player.speed;
-      moveWithCollisions(player, ix * spd * dt, iy * spd * dt);
+      const targetSpd = wantsSprint ? player.sprintSpeed : player.speed;
+      player.vx += (ix * targetSpd - player.vx) * Math.min(1, 14 * dt);
+      player.vy += (iy * targetSpd - player.vy) * Math.min(1, 14 * dt);
 
       audio.stepTimer -= dt;
       if (audio.stepTimer <= 0) {
         audio.playStep(wantsSprint);
         audio.stepTimer = wantsSprint ? 0.26 : 0.42;
       }
+    } else {
+      const damp = Math.exp(-player.friction * dt);
+      player.vx *= damp;
+      player.vy *= damp;
+      if (Math.hypot(player.vx, player.vy) < 1) {
+        player.vx = 0;
+        player.vy = 0;
+      }
+    }
+
+    if (player.vx !== 0 || player.vy !== 0) {
+      moveWithCollisions(player, player.vx * dt, player.vy * dt);
     }
 
     if (player.sprinting) {
@@ -1018,12 +1055,19 @@
     ctx.save();
     ctx.translate(player.x, player.y);
     ctx.rotate(player.angle);
+    // Subtle shoulders / jacket silhouette
+    ctx.fillStyle = "#263847";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, player.r * 0.85, player.r * 1.15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Flashlight barrel
+    ctx.fillStyle = "#7a93a6";
+    ctx.fillRect(8, -4, 12, 8);
+    // Head / hood
     ctx.fillStyle = "#d9ecf5";
     ctx.beginPath();
-    ctx.arc(0, 0, player.r, 0, Math.PI * 2);
+    ctx.arc(0, 0, player.r * 0.72, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#556878";
-    ctx.fillRect(8, -4, 10, 8);
     ctx.restore();
   }
 
