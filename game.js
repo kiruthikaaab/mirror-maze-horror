@@ -209,11 +209,20 @@
     },
     {
       name: "FRACTURED WING",
+      isDualTarget: true,
+      enemyCount: 2,
       enemySpeed: 90,
       enemyChaseSpeed: 145,
       batteryDrain: 2.7,
       playerStart: [1, 1],
       enemyStart: [15, 9],
+      hazards: [
+        [6, 3],
+        [14, 3],
+        [10, 7],
+        [6, 11],
+        [14, 11],
+      ],
       shards: [
         [19, 1],
         [10, 3],
@@ -422,6 +431,8 @@
   let shards = [];
   let shardsCollected = 0;
   let entities = [];
+  let hazards = [];
+  let targetsDetected = 0;
   let interactiveMirrors = [];
   let nearbyMirror = null;
   let revealEnemyTimer = 0;
@@ -682,6 +693,16 @@
       targetY: ty * TILE + TILE / 2,
       patrolIdx: i % currentLevel.patrol.length,
       phase: i * 1.7,
+      detected: false,
+    }));
+
+    targetsDetected = 0;
+    hazards = (currentLevel.hazards || []).map(([tx, ty], i) => ({
+      x: tx * TILE + TILE / 2,
+      y: ty * TILE + TILE / 2,
+      r: 22,
+      phase: i * 1.4,
+      active: false,
     }));
 
     shards = currentLevel.shards.map(([tx, ty], i) => ({
@@ -914,6 +935,18 @@
     if (revealEnemyTimer > 0) revealEnemyTimer = Math.max(0, revealEnemyTimer - dt);
     if (statusMessageTimer > 0) statusMessageTimer = Math.max(0, statusMessageTimer - dt);
 
+    // Dynamic pulsing glass hazards
+    for (const h of hazards) {
+      h.active = Math.sin(elapsedTime * 2.2 + h.phase) > 0.25;
+      if (h.active && Math.hypot(player.x - h.x, player.y - h.y) < player.r + h.r - 4) {
+        player.stamina = Math.max(0, player.stamina - 35 * dt);
+        player.vx *= 0.85;
+        player.vy *= 0.85;
+        shakeMag = Math.max(shakeMag, 3);
+        damageFlashEl.style.opacity = "0.42";
+      }
+    }
+
     for (const s of shards) {
       if (!s.collected && Math.hypot(player.x - s.x, player.y - s.y) < player.r + 18) {
         s.collected = true;
@@ -1082,7 +1115,18 @@
       player.battery = Math.min(100, player.battery + 20);
       lightningAlpha = Math.max(lightningAlpha, 0.45);
       shakeMag = Math.max(shakeMag, 3.5);
-      if (currentLevel.isTutorial && tutorialStep < 2) {
+      if (currentLevel.isDualTarget && !found.detected) {
+        found.detected = true;
+        targetsDetected++;
+        if (targetsDetected >= entities.length) {
+          exitOpen = true;
+          statusMessage = "BOTH TARGETS LOCATED — EXIT UNLOCKED!";
+          statusMessageTimer = 3.6;
+        } else {
+          statusMessage = `TARGET LOCATED (${targetsDetected}/${entities.length}) — FIND THE OTHER!`;
+          statusMessageTimer = 2.8;
+        }
+      } else if (currentLevel.isTutorial && tutorialStep < 2) {
         tutorialStep = 2;
         statusMessage = "TUTORIAL COMPLETE! COLLECT SHARDS & EXIT";
         statusMessageTimer = 4.0;
@@ -1129,7 +1173,10 @@
     hudShardsEl.textContent = `${shardsCollected} / ${shards.length}`;
     barBatteryEl.style.width = `${player.battery}%`;
     barStaminaEl.style.width = `${player.stamina}%`;
-    if (statusMessageTimer > 0) {
+    if (currentLevel.isDualTarget && !exitOpen) {
+      hudStatusEl.textContent = `TARGETS LOCATED: ${targetsDetected} / ${entities.length}`;
+      hudStatusEl.style.color = "#ffe082";
+    } else if (statusMessageTimer > 0) {
       hudStatusEl.textContent = statusMessage;
       hudStatusEl.style.color = "#7ce0ff";
     } else if (currentLevel.isTutorial && tutorialStep === 0) {
@@ -1206,7 +1253,20 @@
     }
 
     renderReflections();
+    renderHazards();
     renderInteractiveMirrors();
+
+    // Dynamic pulsing glass hazards
+    for (const h of hazards) {
+      h.active = Math.sin(elapsedTime * 2.2 + h.phase) > 0.25;
+      if (h.active && Math.hypot(player.x - h.x, player.y - h.y) < player.r + h.r - 4) {
+        player.stamina = Math.max(0, player.stamina - 35 * dt);
+        player.vx *= 0.85;
+        player.vy *= 0.85;
+        shakeMag = Math.max(shakeMag, 3);
+        damageFlashEl.style.opacity = "0.42";
+      }
+    }
 
     for (const s of shards) {
       if (s.collected) continue;
@@ -1297,6 +1357,32 @@
       ctx.arc(ex, ey, 22 * viewScale, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function renderHazards() {
+    for (const h of hazards) {
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      if (h.active) {
+        const pulse = 0.65 + Math.sin(elapsedTime * 10 + h.phase) * 0.35;
+        ctx.fillStyle = `rgba(255, 42, 68, ${0.28 * pulse})`;
+        ctx.strokeStyle = `rgba(255, 80, 100, ${0.8 * pulse})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, h.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = "rgba(255, 90, 110, 0.22)";
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, h.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.restore();
     }
   }
