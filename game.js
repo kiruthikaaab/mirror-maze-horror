@@ -529,8 +529,14 @@
       audio.playClick();
     }
 
-    if (state === "playing" && k === "e" && nearbyMirror && !nearbyMirror.used) {
+    if (state === "playing" && (k === "e" || k === "enter") && nearbyMirror && !nearbyMirror.used) {
       activateMirror(nearbyMirror);
+      return;
+    }
+
+    if (state === "playing" && (k === "tab" || k === "q")) {
+      e.preventDefault();
+      cycleNearbyMirror();
     }
   });
 
@@ -549,6 +555,22 @@
     if (state === "playing") {
       player.flashlightOn = !player.flashlightOn;
       audio.playClick();
+    }
+  });
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || state !== "playing") return;
+    const wx = (mouse.x - viewOffsetX) / viewScale;
+    const wy = (mouse.y - viewOffsetY) / viewScale;
+    for (const m of interactiveMirrors) {
+      if (m.used) continue;
+      const distPlayer = Math.hypot(player.x - m.x, player.y - m.y);
+      const distMouse = Math.hypot(wx - m.x, wy - m.y);
+      if (distPlayer <= 78 && distMouse <= 34) {
+        nearbyMirror = m;
+        activateMirror(m);
+        return;
+      }
     }
   });
 
@@ -831,15 +853,24 @@
       player.battery = Math.min(100, player.battery + 6.5 * dt);
     }
 
-    // Check nearby interactive mirror
-    nearbyMirror = null;
-    let bestMirrorDist = 54;
-    for (const m of interactiveMirrors) {
-      if (m.used) continue;
-      const d = Math.hypot(player.x - m.x, player.y - m.y);
-      if (d < bestMirrorDist) {
-        bestMirrorDist = d;
-        nearbyMirror = m;
+    // Update nearby mirror selection (preserve mouse/keyboard selection if still in range)
+    const wx = (mouse.x - viewOffsetX) / viewScale;
+    const wy = (mouse.y - viewOffsetY) / viewScale;
+    const inRange = interactiveMirrors.filter(
+      (m) => !m.used && Math.hypot(player.x - m.x, player.y - m.y) <= 96
+    );
+    const hovered = inRange.find((m) => Math.hypot(wx - m.x, wy - m.y) <= 34);
+    if (hovered) {
+      nearbyMirror = hovered;
+    } else if (!nearbyMirror || !inRange.includes(nearbyMirror)) {
+      nearbyMirror = inRange[0] || null;
+      let bestDist = Infinity;
+      for (const m of inRange) {
+        const d = Math.hypot(player.x - m.x, player.y - m.y);
+        if (d < bestDist) {
+          bestDist = d;
+          nearbyMirror = m;
+        }
       }
     }
 
@@ -961,6 +992,16 @@
 
     shakeMag = Math.max(0, shakeMag - 12 * dt);
     updateHUD();
+  }
+
+  function cycleNearbyMirror() {
+    const inRange = interactiveMirrors.filter(
+      (m) => !m.used && Math.hypot(player.x - m.x, player.y - m.y) <= 96
+    );
+    if (inRange.length === 0) return;
+    const idx = inRange.indexOf(nearbyMirror);
+    nearbyMirror = inRange[(idx + 1) % inRange.length];
+    audio.playClick();
   }
 
   function activateMirror(mirror) {
@@ -1161,16 +1202,26 @@
       ctx.fillRect(-9, -14, 18, 28);
 
       if (!m.used && nearbyMirror === m && state === "playing") {
-        ctx.fillStyle = "rgba(6, 12, 18, 0.88)";
-        ctx.strokeStyle = "#7ce0ff";
-        ctx.lineWidth = 1;
-        ctx.fillRect(-34, -38, 68, 16);
-        ctx.strokeRect(-34, -38, 68, 16);
-        ctx.fillStyle = "#e8f5ff";
+        // Clear pulsing selection ring & corner brackets
+        const glow = 0.75 + Math.sin(elapsedTime * 8) * 0.25;
+        ctx.strokeStyle = `rgba(255, 224, 130, ${glow})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 26 + Math.sin(elapsedTime * 6) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeRect(-17, -22, 34, 44);
+
+        ctx.fillStyle = "rgba(6, 12, 18, 0.92)";
+        ctx.strokeStyle = "#ffe082";
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(-52, -44, 104, 17);
+        ctx.strokeRect(-52, -44, 104, 17);
+        ctx.fillStyle = "#ffe8a3";
         ctx.font = "bold 9px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText("[E] INSPECT", 0, -30);
+        ctx.fillText("[CLICK / E] INSPECT", 0, -35.5);
       }
 
       ctx.restore();
