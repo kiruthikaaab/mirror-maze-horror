@@ -167,31 +167,27 @@
 
   const LEVELS = [
     {
-      name: "HALL OF GLASS",
-      enemySpeed: 76,
-      enemyChaseSpeed: 128,
-      batteryDrain: 2.1,
+      name: "FIRST REFLECTION",
+      isTutorial: true,
+      enemyCount: 1,
+      enemySpeed: 64,
+      enemyChaseSpeed: 108,
+      batteryDrain: 1.5,
       playerStart: [1, 7],
-      enemyStart: [18, 3],
+      enemyStart: [15, 7],
       shards: [
-        [1, 1],
-        [19, 1],
-        [10, 5],
-        [1, 13],
+        [6, 5],
+        [14, 9],
       ],
       mirrors: [
-        [4, 1],
-        [10, 3],
-        [15, 7],
-        [6, 11],
+        [5, 7],
+        [11, 7],
       ],
       patrol: [
-        [10, 1],
-        [19, 1],
-        [19, 11],
-        [10, 13],
-        [1, 11],
-        [1, 5],
+        [15, 5],
+        [15, 9],
+        [12, 9],
+        [12, 5],
       ],
       map: [
         "111111111111111111111",
@@ -431,6 +427,7 @@
   let revealEnemyTimer = 0;
   let statusMessage = "";
   let statusMessageTimer = 0;
+  let tutorialStep = 0; // 0 = select & rotate mirror, 1 = press SPACE to detect entity, 2 = done
   let exitOpen = false;
   let exitPos = { x: 20 * TILE + TILE / 2, y: 13 * TILE + TILE / 2 };
 
@@ -664,12 +661,15 @@
     enemy.alertTimer = 0;
     enemy.patrolIdx = 0;
 
-    // Spawn multiple approaching horror entities inside playable maze corridors
-    const spawnList = [
+    // Spawn approaching horror entities inside playable maze corridors
+    const maxEntities = currentLevel.enemyCount || (currentLevelIdx >= 2 ? 4 : currentLevelIdx >= 1 ? 3 : 1);
+    const spawnPool = [
       currentLevel.enemyStart,
-      ...(currentLevelIdx >= 1 ? [[18, 11], [3, 11]] : [[10, 11]]),
-      ...(currentLevelIdx >= 2 ? [[15, 5]] : []),
+      [18, 11],
+      [3, 11],
+      [15, 5],
     ];
+    const spawnList = spawnPool.slice(0, maxEntities);
     entities = spawnList.map(([tx, ty], i) => ({
       id: i,
       x: tx * TILE + TILE / 2,
@@ -704,6 +704,7 @@
     revealEnemyTimer = 0;
     statusMessage = "";
     statusMessageTimer = 0;
+    tutorialStep = currentLevel.isTutorial ? 0 : 2;
 
     cam.x = player.x - canvas.width / 2;
     cam.y = player.y - canvas.height / 2;
@@ -1081,8 +1082,14 @@
       player.battery = Math.min(100, player.battery + 20);
       lightningAlpha = Math.max(lightningAlpha, 0.45);
       shakeMag = Math.max(shakeMag, 3.5);
-      statusMessage = "ENTITY DETECTED! • +BATTERY";
-      statusMessageTimer = 2.6;
+      if (currentLevel.isTutorial && tutorialStep < 2) {
+        tutorialStep = 2;
+        statusMessage = "TUTORIAL COMPLETE! COLLECT SHARDS & EXIT";
+        statusMessageTimer = 4.0;
+      } else {
+        statusMessage = "ENTITY DETECTED! • +BATTERY";
+        statusMessageTimer = 2.6;
+      }
       audio.playShard();
     } else {
       shakeMag = Math.max(shakeMag, 2.5);
@@ -1095,8 +1102,14 @@
   function rotateMirror(mirror, deltaAngle) {
     mirror.angle = (mirror.angle + deltaAngle) % (Math.PI * 2);
     const deg = Math.round((((mirror.angle * 180) / Math.PI) % 360 + 360) % 360);
-    statusMessage = `MIRROR ROTATED • ${deg}°`;
-    statusMessageTimer = 1.4;
+    if (currentLevel.isTutorial && tutorialStep === 0) {
+      tutorialStep = 1;
+      statusMessage = "STEP 2: WATCH REFLECTION & PRESS [SPACE]";
+      statusMessageTimer = 4.0;
+    } else {
+      statusMessage = `MIRROR ROTATED • ${deg}°`;
+      statusMessageTimer = 1.4;
+    }
     audio.playClick();
   }
 
@@ -1119,6 +1132,12 @@
     if (statusMessageTimer > 0) {
       hudStatusEl.textContent = statusMessage;
       hudStatusEl.style.color = "#7ce0ff";
+    } else if (currentLevel.isTutorial && tutorialStep === 0) {
+      hudStatusEl.textContent = "STEP 1: MOVE TO MIRROR & ROTATE [A / E]";
+      hudStatusEl.style.color = "#ffe082";
+    } else if (currentLevel.isTutorial && tutorialStep === 1) {
+      hudStatusEl.textContent = "STEP 2: OBSERVE REFLECTION & PRESS [SPACE]";
+      hudStatusEl.style.color = "#ffe082";
     } else if (exitOpen) {
       hudStatusEl.textContent = "EXIT UNLOCKED — RUN EAST";
       hudStatusEl.style.color = "#7ce0ff";
